@@ -11,7 +11,7 @@ RSpec.describe "Vintage Story localization" do
     SiteSetting.vslocalization_source_language = "en"
     SiteSetting.vslocalization_target_language = "zh-cn"
     allow(Jobs).to receive(:enqueue).and_call_original
-    allow(Jobs).to receive(:enqueue).with(:vsl_import_languages, any_args)
+    allow(Jobs).to receive(:enqueue).with(:vsl_fetch_mod_metadata, any_args)
   end
 
   it "creates one independent project per normalized mod ID, with its original language pair" do
@@ -89,10 +89,108 @@ RSpec.describe "Vintage Story localization" do
       [:put, "#{path}/1"],
       [:post, "#{path}/1/restore"],
       [:post, "#{path}/1/suggest"],
-      [:post, "/l10n/#{project.id}/import"]
+      [:post, "/l10n/#{project.id}/import"],
+      [:delete, "/l10n/#{project.id}"]
     ].each do |method, url|
       public_send(method, "#{url}.json")
       expect(response.status).to eq(403)
     end
+  end
+
+  def upload(name, bytes, type = "application/json")
+    Rack::Test::UploadedFile.new(StringIO.new(bytes), type, true, original_filename: name)
+  end
+
+  it "imports multipart files on creation and later, including projects left pending by older versions" do
+    sign_in(user)
+    post "/l10n/projects.json",
+         params: {
+           mod_id: "demo",
+           file: upload("en.json", '{"lamp":"Lamp"}')
+         }
+    expect(response).to have_http_status(:created)
+    project = projects.find(response.parsed_body.dig("project", "id"))
+    expect(project.total_count).to eq(1)
+    project.update_column(:import_state, "pending")
+    zip =
+      Zip::OutputStream.write_buffer do |archive|
+        archive.put_next_entry("lang/zh_CN.json")
+        archive.write({ lamp: "灯", stone: "石头" }.to_json)
+      end
+    2.times do |attempt|
+      post "/l10n/#{project.id}/import.json",
+           params: {
+             file: upload("demo.zip", zip.string, "application/zip")
+           }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["result"]).to eq(
+        (
+          if attempt.zero?
+            { "added" => 1, "updated" => 1, "skipped" => 0 }
+          else
+            { "added" => 0, "updated" => 0, "skipped" => 2 }
+          end
+        )
+      )
+    end
+    expect(project.reload.summary).to include(
+      total: 2,
+      translated: 2,
+      confirmed: 0,
+      import_state: "ready"
+    )
+    lamp = project.entries.find_by!(key: "demo:lamp")
+    expect(lamp.revisions.order(:version).pluck(:user_id, :action)).to eq(
+      [[user.id, "import"], [user.id, "import"]]
+    )
+    post "/l10n/#{project.id}/import.json", params: { file: upload("fr.json", '{"lamp":"Lampe"}') }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(project.reload.total_count).to eq(2)
+  end
+
+  it "rolls back project creation on a malformed upload and permits a corrected retry" do
+    sign_in(user)
+    post "/l10n/projects.json",
+         params: {
+           mod_id: "badzip",
+           file: upload("bad.zip", "invalid", "application/zip")
+         }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(projects.where(mod_id: "badzip")).not_to exist
+    post "/l10n/projects.json", params: { mod_id: "badzip" }
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body.dig("project", "import_state")).to eq("awaiting_upload")
+  end
+
+  it "restricts whole-project deletion to admins and configured groups, cascades history and releases the mod ID" do
+    sign_in(user)
+    post "/l10n/projects.json",
+         params: {
+           mod_id: "demo",
+           file: upload("en.json", '{"lamp":"Lamp"}')
+         }
+    id = response.parsed_body.dig("project", "id")
+    path = "/l10n/#{id}"
+    entry = projects.find(id).entries.sole
+    get "#{path}/entries.json"
+    expect(response.parsed_body["can_delete"]).to be(false)
+    delete "#{path}.json"
+    expect(response).to have_http_status(:forbidden)
+    expect(entry.revisions.count).to eq(1)
+    group = Fabricate(:group)
+    group.add(user)
+    SiteSetting.vslocalization_delete_project_allowed_groups = "1|#{group.id}"
+    get "#{path}/entries.json"
+    expect(response.parsed_body["can_delete"]).to be(true)
+    delete "#{path}.json"
+    expect(response).to have_http_status(:no_content)
+    expect(DiscourseVsLocalization::Entry.where(id: entry.id)).not_to exist
+    expect(DiscourseVsLocalization::Revision.where(entry_id: entry.id)).not_to exist
+    post "/l10n/projects.json", params: { mod_id: "demo" }
+    expect(response).to have_http_status(:created)
+    new_id = response.parsed_body.dig("project", "id")
+    sign_in(Fabricate(:admin))
+    delete "/l10n/#{new_id}.json"
+    expect(response).to have_http_status(:no_content)
   end
 end

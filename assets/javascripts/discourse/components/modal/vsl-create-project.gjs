@@ -8,6 +8,7 @@ import { extractError } from "discourse/lib/ajax-error";
 import DButton from "discourse/ui-kit/d-button";
 import DModal from "discourse/ui-kit/d-modal";
 import { i18n } from "discourse-i18n";
+import VslLanguageFile from "../vsl-language-file";
 
 export default class VslCreateProject extends Component {
   @service router;
@@ -22,13 +23,18 @@ export default class VslCreateProject extends Component {
     if (this.busy) {
       return;
     }
+    const data = new FormData(event.currentTarget);
+    if (!data.get("file")?.name) {
+      data.delete("file");
+    }
     this.busy = true;
     this.error = this.existing = null;
     try {
-      const data = { mod_id: new FormData(event.currentTarget).get("mod_id") };
       const { project } = await ajax("/l10n/projects.json", {
         type: "POST",
         data,
+        processData: false,
+        contentType: false,
       });
       this.open(project.id);
     } catch (error) {
@@ -64,6 +70,7 @@ export default class VslCreateProject extends Component {
               placeholder={{i18n "vsl.mod_placeholder"}}
             />
           </label>
+          <VslLanguageFile @disabled={{this.busy}} />
           {{#if this.error}}<p
               role="alert"
               class="vsl-error"

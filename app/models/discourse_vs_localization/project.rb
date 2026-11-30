@@ -14,10 +14,18 @@ module ::DiscourseVsLocalization
     validate do
       errors.add(:base, I18n.t("vsl.same_language")) if source_language == target_language
     end
-    after_create_commit { Jobs.enqueue(:vsl_import_languages, project_id: id) }
+    after_create_commit { Jobs.enqueue(:vsl_fetch_mod_metadata, project_id: id) }
 
     def self.editable_by?(user)
       !!(user && user.active? && !user.staged? && !user.suspended? && !user.silenced?)
+    end
+
+    def self.deletable_by?(user)
+      editable_by?(user) &&
+        (
+          user.admin? ||
+            user.in_any_groups?(SiteSetting.vslocalization_delete_project_allowed_groups_map)
+        )
     end
 
     def summary

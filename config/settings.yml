@@ -2,6 +2,10 @@ vslocalization:
   vslocalization_enabled:
     default: false
     client: true
+  vslocalization_delete_project_allowed_groups:
+    type: group_list
+    default: "1"
+    mandatory_values: "1"
   vslocalization_source_language:
     default: en
     regex: "^[a-zA-Z0-9]+([-_][a-zA-Z0-9]+)*$"

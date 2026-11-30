@@ -13,6 +13,7 @@ import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
 import { options } from "../lib/vsl-format";
 import VslAddEntry from "./modal/vsl-add-entry";
+import VslImportFile from "./modal/vsl-import-file";
 import VslEntry from "./vsl-entry";
 import VslPagination from "./vsl-pagination";
 import VslProgress from "./vsl-progress";
@@ -21,23 +22,19 @@ export default class VslWorkspace extends Component {
   @service currentUser;
   @service router;
   @service modal;
+  @service dialog;
 
-  @tracked retrying = false;
+  @tracked lastImport;
 
   get project() {
     return this.args.data.project;
   }
 
   get importMessage() {
-    const state = this.project.import_state;
-    return state === "ready" ? null : i18n("vsl.import_" + state);
-  }
-
-  get canRetry() {
-    return (
-      this.args.data.can_edit &&
-      ["empty", "not_found", "failed"].includes(this.project.import_state)
-    );
+    if (this.lastImport?.id === this.project.id) {
+      return i18n("vsl.import_result", this.lastImport.result);
+    }
+    return this.project.total === 0 ? i18n("vsl.awaiting_upload") : null;
   }
 
   get states() {
@@ -57,16 +54,35 @@ export default class VslWorkspace extends Component {
   }
 
   @action
-  async retryImport() {
-    this.retrying = true;
-    try {
-      await ajax("/l10n/" + this.project.id + "/import.json", { type: "POST" });
-      await this.refresh();
-    } catch (error) {
-      popupAjaxError(error);
-    } finally {
-      this.retrying = false;
-    }
+  importFile() {
+    this.modal.show(VslImportFile, {
+      model: { project: this.project, onImport: this.afterImport },
+    });
+  }
+
+  @action
+  async afterImport(id, result) {
+    this.lastImport = { id, result };
+    await this.refresh();
+  }
+
+  @action
+  deleteProject() {
+    const project = this.project;
+    this.dialog.deleteConfirm({
+      message: i18n("vsl.confirm_delete_project", {
+        mod: project.mod_id,
+        total: project.total,
+      }),
+      didConfirm: async () => {
+        try {
+          await ajax("/l10n/" + project.id + ".json", { type: "DELETE" });
+          await this.router.transitionTo("l10n");
+        } catch (error) {
+          popupAjaxError(error);
+        }
+      },
+    });
   }
 
   @action
@@ -99,7 +115,13 @@ export default class VslWorkspace extends Component {
                 "vsl.login_to_join"
               }}</LinkTo>
           {{/unless}}
-          {{#if @data.can_edit}}<DButton
+          {{#if @data.can_edit}}
+            <DButton
+              @action={{this.importFile}}
+              @icon="file-import"
+              @label="vsl.import_file"
+            />
+            <DButton
               @action={{this.addEntry}}
               @icon="plus"
               @label="vsl.add_key"
@@ -110,6 +132,15 @@ export default class VslWorkspace extends Component {
               @label="vsl.push"
               @title="vsl.push_pending"
             /></span>
+          {{#if @data.can_delete}}
+            <DButton
+              class="btn-flat btn-danger"
+              @action={{this.deleteProject}}
+              @icon="trash-can"
+              @ariaLabel="vsl.delete_project"
+              @title="vsl.delete_project"
+            />
+          {{/if}}
         </div>
       </div>
       <div class="vsl-workspace-summary">
@@ -125,13 +156,7 @@ export default class VslWorkspace extends Component {
           }}</span>
       </div>
       {{#if this.importMessage}}
-        <div class="vsl-notice" role="status">{{this.importMessage}}
-          {{#if this.canRetry}}<DButton
-              @label="vsl.retry_import"
-              @action={{this.retryImport}}
-              @isLoading={{this.retrying}}
-            />{{/if}}
-        </div>
+        <div class="vsl-notice" role="status">{{this.importMessage}}</div>
       {{/if}}
       {{#each (array @data.filters) key="@identity" as |filters|}}
         <form class="vsl-filters" {{on "submit" this.search}}>
@@ -167,7 +192,11 @@ export default class VslWorkspace extends Component {
             @aiEnabled={{@data.ai_enabled}}
             @refresh={{this.refresh}}
           />
-        {{else}}<p class="vsl-empty">{{i18n "vsl.no_keys"}}</p>{{/each}}
+        {{else}}
+          {{#if this.project.total}}<p class="vsl-empty">{{i18n
+                "vsl.no_keys"
+              }}</p>{{/if}}
+        {{/each}}
       </div>
       <VslPagination @data={{@data}} @change={{this.changePage}} />
     </section>

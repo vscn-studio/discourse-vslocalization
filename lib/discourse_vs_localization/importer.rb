@@ -2,87 +2,70 @@
 
 module ::DiscourseVsLocalization
   class Importer
-    def self.run(project)
-      return unless project.import_state == "pending"
-      metadata, url = ModArchive.lookup(project.mod_id)
-      rows =
-        (
-          if url
-            ModArchive.download(url, 128.megabytes) do |f|
-              ModArchive.read(f.path, project.source_language, project.target_language)
-            end
-          else
-            []
-          end
-        )
+    def self.run(project, user, upload)
+      rows = ModArchive.new(project).read(upload)
+      result = { added: 0, updated: 0, skipped: 0 }
       project.with_lock do
-        return unless project.import_state == "pending"
-        import_rows(project, rows)
-        project.update!(metadata: metadata, import_state: rows.empty? ? "empty" : "ready")
+        rows.each_slice(250) { |batch| merge_batch(project, user, batch, result) }
+        project.import_state = "ready"
+        project.updated_at = Time.current if result[:added] + result[:updated] > 0
+        project.save!
       end
-    rescue ModArchive::NotFound
-      finish_failed_import(project, "not_found")
-    rescue ModArchive::Unavailable,
-           Compression::SafeZipReader::Error,
-           Zip::Error,
-           Zlib::Error,
-           JSON::ParserError,
-           OpenURI::HTTPError,
-           IOError,
-           SystemCallError,
-           Timeout::Error,
-           OpenSSL::SSL::SSLError,
-           ArgumentError,
-           EncodingError,
-           ActiveRecord::RecordInvalid => e
-      Rails.logger.warn("VS localization import failed for #{project.mod_id} (#{e.class})")
-      finish_failed_import(project, "failed", metadata)
+      result
     end
 
-    def self.finish_failed_import(project, state, metadata = nil)
-      project.with_lock do
-        return unless project.import_state == "pending"
-        project.update!(metadata: metadata || project.metadata, import_state: state)
-      end
-    end
-
-    def self.import_rows(project, rows)
-      imported = 0
-      translated = 0
+    def self.merge_batch(project, user, batch, result)
+      existing = project.entries.where(key: batch.pluck(:key)).index_by(&:key)
       now = Time.current
-      rows.each_slice(250) do |batch|
-        attributes =
-          batch.map do |row|
-            entry = Entry.new(row.merge(project: project))
-            entry.validate!
-            row.merge(project_id: project.id, created_at: now, updated_at: now)
-          end
-        # A contributor can add keys while the archive is downloading.
-        inserted =
-          Entry.insert_all(
-            attributes,
-            unique_by: %i[project_id key],
-            returning: %w[id source target]
-          )
-        revisions =
-          inserted.map do |entry|
-            translated += 1 if entry["target"].present?
-            {
-              entry_id: entry["id"],
-              user_id: Discourse::SYSTEM_USER_ID,
-              version: 1,
-              action: "import",
-              before: {
-              },
-              after: entry.slice("source", "target").merge("confirmed" => false),
-              created_at: now
-            }
-          end
-        Revision.insert_all!(revisions) if revisions.present?
-        imported += revisions.size
+      attributes = []
+      revisions = {}
+      batch.each do |row|
+        entry = existing[row[:key]] || Entry.new(project: project, key: row[:key])
+        previous = entry.persisted? ? entry.snapshot : {}
+        entry.source = row[:source] if entry.source.blank? && row[:source].present?
+        entry.target = row[:target] if entry.target.blank? && row[:target].present?
+        if entry.persisted? && !entry.changed?
+          result[:skipped] += 1
+          next
+        end
+        entry.confirmed = false
+        entry.version += 1 if entry.persisted?
+        entry.validate!
+        after = entry.snapshot
+        attributes << after.merge(
+          project_id: project.id,
+          key: entry.key,
+          version: entry.version,
+          created_at: entry.created_at || now,
+          updated_at: now
+        )
+        revisions[entry.key] = {
+          user_id: user.id,
+          version: entry.version,
+          action: "import",
+          before: previous,
+          after: after,
+          created_at: now
+        }
+        result[entry.new_record? ? :added : :updated] += 1
+        project.total_count += 1 if entry.new_record?
+        project.translated_count += 1 if previous["target"].blank? && entry.target.present?
+        project.confirmed_count -= 1 if previous["confirmed"]
       end
-      project.total_count += imported
-      project.translated_count += translated
+      return if attributes.empty?
+      # The project lock also serializes manual edits. Write all revisions with their actual entry IDs.
+      saved =
+        Entry.upsert_all(
+          attributes,
+          unique_by: %i[project_id key],
+          update_only: %i[source target confirmed version updated_at],
+          returning: %w[id key],
+          record_timestamps: false
+        )
+      Revision.insert_all!(
+        saved.map { |entry| revisions.fetch(entry["key"]).merge(entry_id: entry["id"]) }
+      )
     end
+    private_class_method :merge_batch
   end
 end

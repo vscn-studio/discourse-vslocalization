@@ -7,7 +7,8 @@ DiscourseVsLocalization::Engine.routes.draw do
   get "/:project_id" => "projects#page", :constraints => { project_id: /\d+/ }
   scope "/:project_id", constraints: { project_id: /\d+/ } do
     get "/entries" => "projects#workspace"
-    post "/import" => "projects#retry_import"
+    post "/import" => "projects#import"
+    delete "/" => "projects#destroy"
     post "/entries" => "entries#create"
     scope "/entries/:entry_id", constraints: { entry_id: /\d+/ } do
       put "/" => "entries#update"

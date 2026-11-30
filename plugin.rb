@@ -22,6 +22,8 @@ register_asset "stylesheets/vslocalization.scss"
   rotate-left
   magnifying-glass
   plus
+  file-import
+  trash-can
 ].each { |icon| register_svg_icon icon }
 
 module ::DiscourseVsLocalization
@@ -29,13 +31,3 @@ module ::DiscourseVsLocalization
 end
 
 require_relative "lib/discourse_vs_localization/engine"
-
-after_initialize do
-  on_enabled_change do |_old, enabled|
-    if enabled
-      DiscourseVsLocalization::Project
-        .where(import_state: "pending")
-        .find_each { |project| Jobs.enqueue(:vsl_import_languages, project_id: project.id) }
-    end
-  end
-end

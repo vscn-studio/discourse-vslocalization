@@ -1,5 +1,6 @@
 en:
   site_settings:
+    vslocalization_delete_project_allowed_groups: "Groups allowed to permanently delete a localization project and its revision history. Defaults to admins."
     vslocalization_enabled: "Enable Vintage Story localization at /l10n."
     vslocalization_source_language: "Source language for new projects. Use a game language file code such as en."
     vslocalization_target_language: "Target language for new projects. Use a game language file code such as zh-cn."
@@ -7,6 +8,11 @@ en:
     vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
     vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
   vsl:
+    import_file_required: "Choose a ZIP archive or a language JSON file."
+    import_no_keys: "No usable language keys for %{languages} were found. Check the lang directory or the JSON filename."
+    import_bad_zip: "Could not read the ZIP. Check that the archive is intact and unencrypted."
+    import_bad_json: "%{file} must contain a valid UTF-8 JSON language dictionary."
+    import_limit: "Import limit exceeded. Maximums are 128 MiB per ZIP, 8 MiB per JSON, 24 MiB of language files, 50,000 keys and 100,000 archive entries."
     invalid_mod_id: "Enter an in-game mod ID of up to 64 letters and digits, starting with a letter."
     same_language: "The source and target language settings must be different."
     duplicate_mod: "A localization project already exists for this mod."

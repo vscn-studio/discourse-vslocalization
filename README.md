@@ -10,18 +10,20 @@
 
 1. 从侧栏「模组本地化」打开项目列表。可按模组名称、ID、贡献者或进度筛选，按更新时间、名称或进度排序。在「贡献者」中搜索用户名，可查看修订次数和参与项目数。
 2. 点击「创建本地化」，输入游戏内模组 ID，例如 `carryon`。每个 ID 对应一个项目，不区分大小写。已有项目可直接打开。
-3. 插件从官方 ModDB 的最新模组发布包导入原文和译文。如果模组尚未收录、缺少所选语言的词条或导入失败，可手动添加语言键，也可点击「重新导入」。
+3. 创建时可选择文件，也可稍后在协作页点击「导入语言文件」。上传完整模组 ZIP 时，插件读取 `assets/<资源域>/lang/` 下与项目语言匹配的 JSON。也支持仅含 `lang/` 的 ZIP、根目录为语言文件的 ZIP，以及单个 `en.json` 或 `zh-cn.json`。缺省资源域使用项目的模组 ID。
 4. 点击项目右侧的「参与协作」进入编辑页。按键名、原文或译文搜索，在词条右侧选择「保存草稿」或「确认译文」。添加扩展键时可以指定资源域，省略时使用模组 ID，例如输入 `drop-notice` 会得到 `carryon:drop-notice`。
 
 **进度按已确认键数占全部键数的比例计算。** 发布包中已有的译文先进入「待确认」。空项目列在「进行中」，全部键经确认后归入「已完成」。修改已确认的译文并保存为草稿后，该键需要重新确认。「项目详情」可分别查看语言键总数、已有译文数和已确认数。
 
 词条的「修订历史」记录新增、导入、编辑、确认和恢复操作，可查看作者、时间及改动前后的内容。恢复旧版会追加一条修订。两人同时修改同一键时，后保存的人可以核对最新版本，保留自己的输入继续编辑。
 
-公开站点的访客可查看项目和历史。已激活、可正常发言的登录用户可创建项目、编辑和确认译文。自动导入记在系统账号名下，贡献者列表统计用户的实际修订。
+原文和译文可以分次上传。导入会添加新键、补全已有键的空白字段，并在修订历史中记录上传者。重复上传相同内容会跳过已有键。ZIP 最大 128 MiB，单个 JSON 最大 8 MiB。
+
+公开站点的访客可查看项目和历史。已激活、可正常发言的登录用户可创建项目、导入、编辑和确认译文。获授权群组可在协作页点击「删除项目」，确认后永久删除整个项目、语言键和修订历史。该模组 ID 随后可重新创建。
 
 ## 安装并启用
 
-需要 Discourse `2026.5.0` 或更新版本。自动导入由 Sidekiq 执行，服务器需能访问 `mods.vintagestory.at` 和 `moddbcdn.vintagestory.at`。
+需要 Discourse `2026.5.0` 或更新版本。语言文件直接在本站导入。Sidekiq 独立从官方 ModDB 获取模组名称、作者和封面等资料。
 
 ### Docker 部署
 
@@ -56,18 +58,47 @@ RAILS_ENV=development bundle exec rake db:migrate
 
 在后台搜索 `vslocalization`，开启 `vslocalization_enabled` 即可访问 `/l10n`。来源语言和目标语言使用游戏语言文件名中的代码，两个代码须不同。项目在创建时保存语言对。
 
-| 站点设置                         | 默认值  | 用途                                      |
-| -------------------------------- | ------- | ----------------------------------------- |
-| `vslocalization_enabled`         | `false` | 启用协作页面、接口和后台导入              |
-| `vslocalization_source_language` | `en`    | 新项目的来源语言                          |
-| `vslocalization_target_language` | `zh-cn` | 新项目的目标语言                          |
-| `vslocalization_ai_enabled`      | `false` | 启用逐键 AI 翻译与校对                    |
-| `vslocalization_ai_prompt`       | 空      | 补充译文风格和校对要求                    |
-| `vslocalization_ai_glossary`     | 空      | 术语对照，每行一组，例如 `ingot = 金属锭` |
+| 站点设置                                       | 默认值   | 用途                                  |
+| ---------------------------------------------- | -------- | ------------------------------------- |
+| `vslocalization_enabled`                       | `false`  | 启用协作页面、接口和文件导入          |
+| `vslocalization_delete_project_allowed_groups` | `admins` | 可删除整个项目的群组                  |
+| `vslocalization_source_language`               | `en`     | 新项目的来源语言                      |
+| `vslocalization_target_language`               | `zh-cn`  | 新项目的目标语言                      |
+| `vslocalization_ai_enabled`                    | `false`  | 启用逐键 AI 翻译与校对                |
+| `vslocalization_ai_prompt`                     | 空       | 补充译文风格和校对要求                |
+| `vslocalization_ai_glossary`                   | 空       | 术语对照，每行一组，例如 `ingot = 锭` |
 
 使用 AI 时，先启用 Discourse AI 并设置其默认模型 `ai_default_llm_model`，再开启本插件的 AI 选项。「AI 翻译与校对」会把模组 ID、语言键、原文和当前译文连同语言对、提示词及术语表发给该模型。建议填入编辑框，由贡献者检查后保存或确认。
 
 工作区顶部的「推送」按钮为 GitHub Pull Request 预留，当前处于禁用状态。
+
+### 英译简中配置示例
+
+**提示词（`vslocalization_ai_prompt`）**
+
+```text
+将复古物语模组文本译为项目指定的目标语言。翻译为简体中文时，按随附术语表选用《复古物语译名标准化》中的译名，优先匹配完整词组。
+结合语言键判断文本用途。物品和方块使用名称，操作按钮使用简短的动词短语。
+已有译文时，校对误译、漏译和术语用法。准确、自然的译文可直接沿用。
+保留 {0}、{1} 等占位符、格式标签和换行，只返回该词条的最终译文。
+```
+
+**术语表（`vslocalization_ai_glossary`）**
+
+词典位于汉化包的 `projects/translation-terminology/zh-cn/` 目录。可以按主题打开 JSON 文件，也可以在网页上查词。把需要的词条按 `英文 = 中文` 每行一组粘贴到该设置，插件会将填写的全文随每次请求发给模型。[复古物语译名标准化](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
+
+```text
+ingot = 锭
+iron bloom = 铁坯
+bloomery = 锻铁炉
+helve hammer = 柄锤
+quern = 石磨
+temporal gear = 时空齿轮
+temporal storm = 时空风暴
+temporal stability = 时空稳态
+```
+
+例如，`Temporal stability: {0}%` 可译为 `时空稳态：{0}%`。
 
 ## 运行测试
 

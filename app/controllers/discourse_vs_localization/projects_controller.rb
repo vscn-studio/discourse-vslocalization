@@ -3,7 +3,13 @@
 module ::DiscourseVsLocalization
   class ProjectsController < BaseController
     skip_before_action :check_xhr, only: :page
-    before_action :ensure_editor, only: %i[create retry_import]
+    before_action :ensure_editor, only: %i[create import destroy]
+    rescue_from ModArchive::Invalid do |error|
+      render json: { errors: [error.message] }, status: :unprocessable_entity
+    end
+    rescue_from ActiveRecord::RecordInvalid do |error|
+      render json: { errors: error.record.errors.full_messages }, status: :unprocessable_entity
+    end
 
     def page
       project if params[:project_id]
@@ -25,12 +31,17 @@ module ::DiscourseVsLocalization
       mod_id = params.require(:mod_id)
       raise Discourse::InvalidParameters, "mod_id" unless mod_id.is_a?(String)
       record =
-        Project.create!(
-          mod_id: mod_id,
-          creator: current_user,
-          source_language: SiteSetting.vslocalization_source_language.downcase.tr("_", "-"),
-          target_language: SiteSetting.vslocalization_target_language.downcase.tr("_", "-")
-        )
+        Project.transaction do
+          created =
+            Project.create!(
+              mod_id: mod_id,
+              creator: current_user,
+              source_language: SiteSetting.vslocalization_source_language.downcase.tr("_", "-"),
+              target_language: SiteSetting.vslocalization_target_language.downcase.tr("_", "-")
+            )
+          Importer.run(created, current_user, params[:file]) if params[:file].present?
+          created
+        end
       render json: { project: record.summary }, status: :created
     rescue ActiveRecord::RecordNotUnique
       existing = Project.find_by!(mod_id: mod_id.strip.downcase)
@@ -39,8 +50,6 @@ module ::DiscourseVsLocalization
                project_id: existing.id
              },
              status: :conflict
-    rescue ActiveRecord::RecordInvalid => error
-      render json: { errors: error.record.errors.full_messages }, status: :unprocessable_entity
     end
 
     def workspace
@@ -67,21 +76,21 @@ module ::DiscourseVsLocalization
                paginate(entries, &:payload).merge(
                  project: project.summary,
                  can_edit: Project.editable_by?(current_user),
+                 can_delete: Project.deletable_by?(current_user),
                  ai_enabled: AiSuggestion.enabled?
                )
     end
 
-    def retry_import
-      RateLimiter.new(current_user, "vsl-retry-import", 5, 1.minute).performed!
-      project.with_lock do
-        if %w[failed not_found empty].include?(project.import_state)
-          project.update!(import_state: "pending")
-          ActiveRecord.after_all_transactions_commit do
-            Jobs.enqueue(:vsl_import_languages, project_id: project.id)
-          end
-        end
-      end
-      render json: { project: project.summary }
+    def import
+      RateLimiter.new(current_user, "vsl-file-import", 10, 1.minute).performed!
+      result = Importer.run(project, current_user, params[:file])
+      render json: { project: project.summary, result: result }
+    end
+
+    def destroy
+      raise Discourse::InvalidAccess unless Project.deletable_by?(current_user)
+      project.with_lock { project.destroy! }
+      head :no_content
     end
 
     private

@@ -10,18 +10,20 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 
 1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Under **Contributors**, search by username to see a member's revision and project counts.
 2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
-3. The plugin imports source text and translations from the mod's latest ModDB release. If the mod is unlisted, the release has no entries for the selected languages or the import fails, add keys manually or select **Retry import**.
+3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
 
 **Progress is the percentage of keys with a confirmed translation.** Translations found in the release start in **Needs review**. An empty project appears under **In progress**. Once every key is confirmed, the project moves to **Completed**. Saving an edited translation as a draft reopens it for review. **Project details** shows separate counts for total, translated and confirmed keys.
 
 Open **Revision history** on a key to see who added, imported, edited, confirmed or restored it, when the change happened and what changed. Restoring an earlier version adds a revision. If two contributors edit the same key, the second person to save can compare the latest version and keep editing their own draft.
 
-Guests can browse projects and history on public sites. Active members in good standing can create projects, edit keys and confirm translations. Imports are attributed to the system account. The contributor list counts revisions made by people.
+Source and target files can be uploaded separately. Imports add new keys, fill empty fields and record the uploader in the revision history. Re-uploading identical content skips existing keys. The size limits are 128 MiB per ZIP and 8 MiB per JSON file.
+
+Guests can browse projects and history on public sites. Active members in good standing can create projects, import files, edit keys and confirm translations. Authorized groups can select **Delete project** in the workspace. Confirming permanently removes the project, its keys and revisions, and frees the mod ID for reuse.
 
 ## Installation
 
-Requires Discourse `2026.5.0` or later. Sidekiq runs imports. The server needs access to `mods.vintagestory.at` and `moddbcdn.vintagestory.at` to fetch releases.
+Requires Discourse `2026.5.0` or later. The site imports uploaded language files directly. Sidekiq independently fetches catalog details such as the mod name, author and cover from the official ModDB.
 
 ### Docker
 
@@ -56,18 +58,21 @@ RAILS_ENV=development bundle exec rake db:migrate
 
 Search the admin settings for `vslocalization` and enable `vslocalization_enabled` to open `/l10n`. Choose two different language codes from the game's language filenames. Each project stores the language pair in effect when it is created.
 
-| Setting                          | Default | Purpose                                                            |
-| -------------------------------- | ------- | ------------------------------------------------------------------ |
-| `vslocalization_enabled`         | `false` | Enable the workspace, API and background imports                   |
-| `vslocalization_source_language` | `en`    | Source language for new projects                                   |
-| `vslocalization_target_language` | `zh-cn` | Target language for new projects                                   |
-| `vslocalization_ai_enabled`      | `false` | Enable AI translation and proofreading for individual keys         |
-| `vslocalization_ai_prompt`       | Empty   | Additional style and proofreading instructions                     |
-| `vslocalization_ai_glossary`     | Empty   | Preferred terminology, one pair per line, such as `ingot = 金属锭` |
+| Setting                                        | Default  | Purpose                                                        |
+| ---------------------------------------------- | -------- | -------------------------------------------------------------- |
+| `vslocalization_enabled`                       | `false`  | Enable the workspace, API and file imports                     |
+| `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to delete entire projects                       |
+| `vslocalization_source_language`               | `en`     | Source language for new projects                               |
+| `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
+| `vslocalization_ai_enabled`                    | `false`  | Enable AI translation and proofreading for individual keys     |
+| `vslocalization_ai_prompt`                     | Empty    | Additional style and proofreading instructions                 |
+| `vslocalization_ai_glossary`                   | Empty    | Preferred terminology, one pair per line, such as `ingot = 锭` |
 
 To use AI, enable Discourse AI, set its default model (`ai_default_llm_model`), then enable this plugin's AI setting. **Suggest or proofread with AI** sends the mod ID, key, source text and current translation to that model with the language pair, instructions and glossary. The suggestion appears in the editor for a contributor to review and save or confirm.
 
 The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
+
+For English-to-Simplified-Chinese projects, the Chinese README includes a prompt and a glossary excerpt you can paste into the two AI settings. [Chinese configuration example](README.md#英译简中配置示例)
 
 ## Run the tests
 

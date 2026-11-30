@@ -1,5 +1,6 @@
 zh_CN:
   site_settings:
+    vslocalization_delete_project_allowed_groups: "可以永久删除整个本地化项目及其修订历史的群组。默认仅限管理员。"
     vslocalization_enabled: "启用复古物语本地化协作页面 /l10n。"
     vslocalization_source_language: "新项目的来源语言，使用游戏语言文件名中的代码，如 en。"
     vslocalization_target_language: "新项目的目标语言，使用游戏语言文件名中的代码，如 zh-cn。"
@@ -7,6 +8,11 @@ zh_CN:
     vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
     vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
   vsl:
+    import_file_required: "请选择一个 ZIP 压缩包或语言 JSON 文件。"
+    import_no_keys: "文件中未找到 %{languages} 的有效语言键。请检查 lang 目录或 JSON 文件名。"
+    import_bad_zip: "无法读取 ZIP 文件，请检查压缩包是否完整且未加密。"
+    import_bad_json: "%{file} 不是有效的 UTF-8 JSON 语言键值表。"
+    import_limit: "超出导入限制：ZIP 最大 128 MiB、单个 JSON 最大 8 MiB、语言文件合计 24 MiB，每次最多 50,000 个键和 100,000 个压缩包条目。"
     invalid_mod_id: "请输入游戏内模组 ID，以字母开头，只含字母和数字，最长 64 个字符。"
     same_language: "请管理员为来源语言和目标语言选择不同的代码。"
     duplicate_mod: "此模组已有本地化项目。"

@@ -6,7 +6,7 @@ RSpec.describe DiscourseVsLocalization::AiSuggestion do
   it "passes the language pair, glossary and current draft to Discourse AI without creating a revision" do
     skip "Requires the optional discourse-ai plugin" unless defined?(DiscourseAi::Completions::Llm)
     user = Fabricate(:user)
-    allow(Jobs).to receive(:enqueue).with(:vsl_import_languages, any_args)
+    allow(Jobs).to receive(:enqueue).with(:vsl_fetch_mod_metadata, any_args)
     project =
       DiscourseVsLocalization::Project.create!(
         mod_id: "demo",
