@@ -1,0 +1,17 @@
+zh_CN:
+  site_settings:
+    vslocalization_enabled: "启用复古物语本地化协作页面 /l10n。"
+    vslocalization_source_language: "新项目的来源语言，使用游戏语言文件名中的代码，如 en。"
+    vslocalization_target_language: "新项目的目标语言，使用游戏语言文件名中的代码，如 zh-cn。"
+    vslocalization_ai_enabled: "启用逐键 AI 翻译和校对，使用 Discourse AI 的默认语言模型。"
+    vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
+    vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
+  vsl:
+    invalid_mod_id: "请输入游戏内模组 ID，以字母开头，只含字母和数字，最长 64 个字符。"
+    same_language: "请管理员为来源语言和目标语言选择不同的代码。"
+    duplicate_mod: "此模组已有本地化项目。"
+    empty_entry: "请填写原文或译文。"
+    empty_confirmation: "请填写译文后再确认。"
+    conflict: "此词条已有新版本，请核对最新内容后再保存。"
+    duplicate_key: "项目中已存在这个语言键。"
+    ai_unavailable: "AI 暂时不可用，请检查 Discourse AI 模型或稍后重试。"

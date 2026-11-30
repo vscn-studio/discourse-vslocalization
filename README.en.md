@@ -1,0 +1,79 @@
+# Vintage Story mod localization
+
+[简体中文](README.md) | **English**
+
+Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm translations one key at a time and track progress for each mod.
+
+[Plugin repository](https://github.com/vscn-studio/discourse-vslocalization) · [Report an issue](https://github.com/vscn-studio/discourse-vslocalization/issues) · [Official Vintage Story ModDB](https://mods.vintagestory.at/)
+
+## Contribute a translation
+
+1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Under **Contributors**, search by username to see a member's revision and project counts.
+2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
+3. The plugin imports source text and translations from the mod's latest ModDB release. If the mod is unlisted, the release has no entries for the selected languages or the import fails, add keys manually or select **Retry import**.
+4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
+
+**Progress is the percentage of keys with a confirmed translation.** Translations found in the release start in **Needs review**. An empty project appears under **In progress**. Once every key is confirmed, the project moves to **Completed**. Saving an edited translation as a draft reopens it for review. **Project details** shows separate counts for total, translated and confirmed keys.
+
+Open **Revision history** on a key to see who added, imported, edited, confirmed or restored it, when the change happened and what changed. Restoring an earlier version adds a revision. If two contributors edit the same key, the second person to save can compare the latest version and keep editing their own draft.
+
+Guests can browse projects and history on public sites. Active members in good standing can create projects, edit keys and confirm translations. Imports are attributed to the system account. The contributor list counts revisions made by people.
+
+## Installation
+
+Requires Discourse `2026.5.0` or later. Sidekiq runs imports. The server needs access to `mods.vintagestory.at` and `moddbcdn.vintagestory.at` to fetch releases.
+
+### Docker
+
+Once the deployment server can access the plugin repository, add the clone command to the existing `hooks.after_code` list in `containers/app.yml`.
+
+```yaml
+hooks:
+  after_code:
+    - exec:
+        cd: $home/plugins
+        cmd:
+          - git clone https://github.com/vscn-studio/discourse-vslocalization.git
+```
+
+For a standard Docker installation, rebuild the container with these commands.
+
+```sh
+cd /var/discourse
+./launcher rebuild app
+```
+
+### Development
+
+Clone the plugin from the Discourse source root. If you already have the source locally, place the plugin directory at `plugins/discourse-vslocalization` and start with the migration command. Restart Rails, the frontend development server and Sidekiq after the migration.
+
+```sh
+git clone https://github.com/vscn-studio/discourse-vslocalization.git plugins/discourse-vslocalization
+RAILS_ENV=development bundle exec rake db:migrate
+```
+
+## Site settings
+
+Search the admin settings for `vslocalization` and enable `vslocalization_enabled` to open `/l10n`. Choose two different language codes from the game's language filenames. Each project stores the language pair in effect when it is created.
+
+| Setting                          | Default | Purpose                                                            |
+| -------------------------------- | ------- | ------------------------------------------------------------------ |
+| `vslocalization_enabled`         | `false` | Enable the workspace, API and background imports                   |
+| `vslocalization_source_language` | `en`    | Source language for new projects                                   |
+| `vslocalization_target_language` | `zh-cn` | Target language for new projects                                   |
+| `vslocalization_ai_enabled`      | `false` | Enable AI translation and proofreading for individual keys         |
+| `vslocalization_ai_prompt`       | Empty   | Additional style and proofreading instructions                     |
+| `vslocalization_ai_glossary`     | Empty   | Preferred terminology, one pair per line, such as `ingot = 金属锭` |
+
+To use AI, enable Discourse AI, set its default model (`ai_default_llm_model`), then enable this plugin's AI setting. **Suggest or proofread with AI** sends the mod ID, key, source text and current translation to that model with the language pair, instructions and glossary. The suggestion appears in the editor for a contributor to review and save or confirm.
+
+The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
+
+## Run the tests
+
+Run the request, language import and AI suggestion specs from the Discourse source root.
+
+```sh
+RAILS_ENV=test LOAD_PLUGINS=1 bundle exec rake db:migrate
+LOAD_PLUGINS=1 bundle exec rspec plugins/discourse-vslocalization/spec
+```

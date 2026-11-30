@@ -1,0 +1,41 @@
+# frozen_string_literal: true
+
+module ::DiscourseVsLocalization
+  class Project < ActiveRecord::Base
+    self.table_name = "vsl_projects"
+    belongs_to :creator, class_name: "User", optional: true
+    has_many :entries
+    normalizes :mod_id, with: ->(id) { id.strip.downcase }
+    validates :mod_id,
+              format: {
+                with: /\A[a-z][a-z0-9]{0,63}\z/,
+                message: ->(*) { I18n.t("vsl.invalid_mod_id") }
+              }
+    validate do
+      errors.add(:base, I18n.t("vsl.same_language")) if source_language == target_language
+    end
+    after_create_commit { Jobs.enqueue(:vsl_import_languages, project_id: id) }
+
+    def self.editable_by?(user)
+      !!(user && user.active? && !user.staged? && !user.suspended? && !user.silenced?)
+    end
+
+    def summary
+      {
+        id: id,
+        mod_id: mod_id,
+        name: metadata["name"].presence || mod_id,
+        metadata: metadata,
+        source_language: source_language,
+        target_language: target_language,
+        import_state: import_state,
+        total: total_count,
+        translated: translated_count,
+        confirmed: confirmed_count,
+        progress: total_count.zero? ? 0 : confirmed_count * 100 / total_count,
+        creator: creator&.username,
+        updated_at: updated_at
+      }
+    end
+  end
+end

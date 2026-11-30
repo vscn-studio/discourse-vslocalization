@@ -1,0 +1,47 @@
+# Local dependencies and package caches
+/node_modules/
+/.pnpm-store/
+/.npm/
+/.bundle/
+/vendor/bundle/
+/vendor/cache/
+/Gemfile.lock
+
+# Build output, test results and tool caches
+/dist/
+/build/
+/coverage/
+/test-results/
+/playwright-report/
+/tmp/
+/log/
+/.cache/
+/.eslintcache
+/.stylelintcache
+/.rubocop_cache/
+/.rspec_status
+/.sass-cache/
+/npm-debug.log*
+/pnpm-debug.log*
+*.log
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
+!.env.*.example
+/.direnv/
+.envrc
+
+# Editor and operating system files
+/.idea/
+/.vscode/
+/.ruby-lsp/
+*.code-workspace
+*.swp
+*.swo
+*~
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

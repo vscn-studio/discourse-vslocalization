@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+DiscourseVsLocalization::Engine.routes.draw do
+  get "/" => "projects#page"
+  get "/catalog" => "projects#index"
+  post "/projects" => "projects#create"
+  get "/:project_id" => "projects#page", :constraints => { project_id: /\d+/ }
+  scope "/:project_id", constraints: { project_id: /\d+/ } do
+    get "/entries" => "projects#workspace"
+    post "/import" => "projects#retry_import"
+    post "/entries" => "entries#create"
+    scope "/entries/:entry_id", constraints: { entry_id: /\d+/ } do
+      put "/" => "entries#update"
+      get "/history" => "entries#history"
+      post "/restore" => "entries#restore"
+      post "/suggest" => "entries#suggest"
+    end
+  end
+end
+
+Discourse::Application.routes.draw { mount ::DiscourseVsLocalization::Engine, at: "/l10n" }

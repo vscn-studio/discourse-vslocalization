@@ -1,0 +1,17 @@
+en:
+  site_settings:
+    vslocalization_enabled: "Enable Vintage Story localization at /l10n."
+    vslocalization_source_language: "Source language for new projects. Use a game language file code such as en."
+    vslocalization_target_language: "Target language for new projects. Use a game language file code such as zh-cn."
+    vslocalization_ai_enabled: "Enable AI translation and proofreading with the default Discourse AI language model."
+    vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
+    vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
+  vsl:
+    invalid_mod_id: "Enter an in-game mod ID of up to 64 letters and digits, starting with a letter."
+    same_language: "The source and target language settings must be different."
+    duplicate_mod: "A localization project already exists for this mod."
+    empty_entry: "Enter source text or a translation."
+    empty_confirmation: "Enter a translation before confirming."
+    conflict: "This entry has a newer revision. Review the latest values before saving."
+    duplicate_key: "This key already exists in the project."
+    ai_unavailable: "AI suggestions are unavailable. Check the Discourse AI model or try again later."

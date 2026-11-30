@@ -1,0 +1,20 @@
+vslocalization:
+  vslocalization_enabled:
+    default: false
+    client: true
+  vslocalization_source_language:
+    default: en
+    regex: "^[a-zA-Z0-9]+([-_][a-zA-Z0-9]+)*$"
+    max: 35
+  vslocalization_target_language:
+    default: zh-cn
+    regex: "^[a-zA-Z0-9]+([-_][a-zA-Z0-9]+)*$"
+    max: 35
+  vslocalization_ai_enabled:
+    default: false
+  vslocalization_ai_prompt:
+    default: ""
+    textarea: true
+  vslocalization_ai_glossary:
+    default: ""
+    textarea: true
