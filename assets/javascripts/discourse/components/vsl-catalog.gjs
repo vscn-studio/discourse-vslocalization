@@ -1,14 +1,17 @@
 import Component from "@glimmer/component";
 import { fn } from "@ember/helper";
+import { on } from "@ember/modifier";
 import { action } from "@ember/object";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 import DSegmentedControl from "discourse/components/d-segmented-control";
+import { ajax } from "discourse/lib/ajax";
 import DButton from "discourse/ui-kit/d-button";
 import dAvatar from "discourse/ui-kit/helpers/d-avatar";
 import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
 import { options } from "../lib/vsl-format";
+import VslContributor from "./modal/vsl-contributor";
 import VslCreateProject from "./modal/vsl-create-project";
 import VslProjectInfo from "./modal/vsl-project-info";
 import VslFilters from "./vsl-filters";
@@ -88,6 +91,32 @@ export default class VslCatalog extends Component {
     this.modal.show(VslProjectInfo, { model: project });
   }
 
+  @action
+  async showContributor(person) {
+    const url = "/l10n/contributors/" + person.id;
+    let lastVote;
+    await this.modal.show(VslContributor, {
+      model: {
+        person,
+        url,
+        vote(direction) {
+          lastVote = ajax(url + "/vote.json", {
+            type: "PUT",
+            data: { direction },
+          });
+          return lastVote;
+        },
+      },
+    });
+    if (lastVote) {
+      // Closing the modal can race the last vote. Refresh the ranked page after it settles.
+      await Promise.allSettled([lastVote]);
+      if (!this.isDestroying && !this.isDestroyed && this.people) {
+        await this.router.refresh("l10n");
+      }
+    }
+  }
+
   <template>
     <section class="vsl-page vsl-catalog">
       <h1>{{i18n "vsl.title"}}</h1>
@@ -116,15 +145,20 @@ export default class VslCatalog extends Component {
       {{#if this.people}}
         {{#if @data.items.length}}
           <ul class="vsl-people" aria-label={{i18n "vsl.contributors"}}>
-            {{#each @data.items key="username" as |person|}}
-              <li><LinkTo
-                  @route="user.summary"
-                  @model={{person.username}}
+            {{#each @data.items key="id" as |person|}}
+              <li><button
+                  class="btn-transparent vsl-avatar-button"
+                  type="button"
+                  aria-haspopup="dialog"
                   title={{person.username}}
-                  aria-label={{person.username}}
+                  aria-label={{i18n
+                    "vsl.open_contributor"
+                    username=person.username
+                  }}
+                  {{on "click" (fn this.showContributor person)}}
                 >
                   {{dAvatar person imageSize="large"}}
-                </LinkTo></li>
+                </button></li>
             {{/each}}
           </ul>
         {{else}}<p class="vsl-empty">{{i18n "vsl.no_people"}}</p>{{/if}}

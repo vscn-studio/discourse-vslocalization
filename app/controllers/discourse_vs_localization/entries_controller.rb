@@ -27,7 +27,8 @@ module ::DiscourseVsLocalization
           version: params.require(:version),
           source: text_param(:source),
           target: text_param(:target),
-          confirm: params[:confirm].to_s == "true"
+          confirm: params[:confirm].to_s == "true",
+          suggestion_id: params[:suggestion_id]
         )
       render json: { entry: entry.payload, project: project.summary }
     end
@@ -57,7 +58,11 @@ module ::DiscourseVsLocalization
       source = text_param(:source)
       target = text_param(:target)
       RateLimiter.new(user, "vsl-ai-suggestion", 10, 1.minute).performed!
-      render_ai_result { { suggestion: AiSuggestion.generate(record, entry, source, target, user) } }
+      render_ai_result do
+        suggestion = AiSuggestion.generate(record, entry, source, target, user)
+        usage = AiSuggestionUse.record!(entry, user, target, suggestion)
+        { suggestion: suggestion, suggestion_id: usage.id }
+      end
     end
 
     private

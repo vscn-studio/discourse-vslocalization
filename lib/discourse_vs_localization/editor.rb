@@ -27,7 +27,7 @@ module ::DiscourseVsLocalization
       end
     end
 
-    def change!(entry_id, version:, source: nil, target: nil, confirm: false, restore: nil, action: nil)
+    def change!(entry_id, version:, source: nil, target: nil, confirm: false, restore: nil, action: nil, suggestion_id: nil)
       @project.with_lock do
         entry = @project.entries.find(entry_id)
         raise Conflict.new(entry) unless entry.version.to_s == version.to_s
@@ -41,22 +41,35 @@ module ::DiscourseVsLocalization
           action ||= confirm ? "confirm" : "edit"
         end
         return entry unless entry.changed?
+        if suggestion_id.present?
+          suggestion = AiSuggestionUse.find_by!(id: suggestion_id, entry_id: entry.id, user_id: @user.id, revision_id: nil)
+        end
         entry.version += 1
-        persist!(entry, previous, action)
+        persist!(entry, previous, action, suggestion)
       end
     end
 
     private
 
-    def persist!(entry, previous, action)
+    def persist!(entry, previous, action, suggestion = nil)
       entry.save!
-      entry.revisions.create!(
+      origin =
+        if suggestion
+          suggestion.origin_for(entry.target)
+        elsif action == "ai"
+          "batch"
+        elsif action != "restore"
+          "unlinked"
+        end
+      revision = entry.revisions.create!(
         user: @user,
         version: entry.version,
         action: action,
+        translation_origin: origin,
         before: previous,
         after: entry.snapshot
       )
+      suggestion.update!(revision: revision) if suggestion
       @project.total_count += 1 if previous.empty?
       @project.translated_count +=
         (entry.target.present? ? 1 : 0) - (previous["target"].present? ? 1 : 0)

@@ -3,6 +3,11 @@
 DiscourseVsLocalization::Engine.routes.draw do
   get "/" => "projects#page"
   get "/catalog" => "projects#index"
+  scope "/contributors/:contributor_id", constraints: { contributor_id: /\d+/ } do
+    get "/" => "contributors#show"
+    get "/voters" => "contributors#voters"
+    put "/vote" => "contributors#vote"
+  end
   get "/ai-settings" => "ai_preferences#show"
   put "/ai-settings" => "ai_preferences#update"
   post "/ai-settings/test" => "ai_preferences#test"

@@ -141,24 +141,30 @@ module ::DiscourseVsLocalization
 
     def contributors(projects)
       revisions = activity(projects)
+      vote_totals = ContributorVote.group(:contributor_id).select("contributor_id, SUM(value) AS score")
       order =
         case params[:sort]
         when "name"
           "users.username_lower ASC"
         when "updated"
           "MAX(vsl_revisions.created_at) DESC"
-        else
+        when "contributions"
           "COUNT(*) DESC"
+        else
+          "score DESC, COUNT(*) DESC"
         end
       rows =
         revisions
-          .group("users.id")
+          .joins("LEFT JOIN (#{vote_totals.to_sql}) vote_totals ON vote_totals.contributor_id = users.id")
+          .group("users.id", "vote_totals.score")
           .select(
-            "users.username, users.uploaded_avatar_id, COUNT(*) AS edits, COUNT(DISTINCT vsl_entries.project_id) AS mods, MAX(vsl_revisions.created_at) AS last_edit"
+            "users.id AS contributor_id, users.username, users.uploaded_avatar_id, COALESCE(vote_totals.score, 0) AS score, COUNT(*) AS edits, COUNT(DISTINCT vsl_entries.project_id) AS mods, MAX(vsl_revisions.created_at) AS last_edit"
           )
           .order(Arel.sql(order), "users.id")
       paginate(rows, total: revisions.distinct.count(:user_id)) do |row|
         {
+          id: row.contributor_id,
+          score: row.score,
           username: row.username,
           avatar_template: User.avatar_template(row.username, row.uploaded_avatar_id),
           edits: row.edits,

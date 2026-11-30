@@ -8,7 +8,7 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 
 ## Contribute a translation
 
-1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Project rows show the cover, author and progress. The mod name and **Official mod page** open its Vintage Story ModDB page. In **Contributors**, select an avatar to open the contributor’s profile.
+1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Project rows show the cover, author and progress. The mod name and **Official mod page** open its Vintage Story ModDB page. In **Contributors**, select an avatar to view votes, revisions, projects and AI usage. Select the contributor’s name to open their forum profile.
 2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
 3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
@@ -20,6 +20,14 @@ Open **Revision history** on a key to see who added, imported, edited, confirmed
 Source and target files can be uploaded separately. Imports add new keys, fill empty fields and record the uploader in the revision history. Re-uploading identical content skips existing keys. The size limits are 128 MiB per ZIP and 8 MiB per JSON file.
 
 Guests can browse projects and history on public sites. Active members in good standing can create projects, import files, edit keys and confirm translations. Authorized groups can select **Delete project** in the workspace. Confirming permanently removes the project, its keys and revisions, and frees the mod ID for reuse.
+
+### Contributor votes and AI statistics
+
+Members with editing access can upvote (+1) or downvote (−1) another contributor. Select the same arrow to withdraw or the other arrow to change your vote. Select the score to see voters. The grid defaults to net votes, with revision count breaking ties.
+
+The AI share counts bulk AI drafts, single suggestions used as returned and suggestions edited before saving. Its denominator counts attributed submissions that wrote a changed, nonblank translation. Imports, restores, source-only changes and confirmations without a translation change are excluded. The detail view separately counts successful single-entry AI requests, requests to proofread existing text, confirmations and confirmations with text changes.
+
+For example, one submission assisted by site AI out of four attributed translations displays **25% (1/4)**. Older bulk AI drafts count toward the total. Older submissions with unknown origin appear separately. External AI use cannot be identified. Contributors with no attributed submissions see “No attributed translation submissions yet.”
 
 ## Installation
 

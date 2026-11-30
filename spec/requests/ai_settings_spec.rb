@@ -110,7 +110,7 @@ RSpec.describe "Localization AI settings and recovery" do
     end
     url = "/l10n/#{project.id}/entries"
     post "#{url}/#{entry.id}/suggest.json", params: { source: "Lamp", target: "" }
-    expect(response.parsed_body).to eq("suggestion" => "灯")
+    expect(response.parsed_body).to include("suggestion" => "灯", "suggestion_id" => be_a(Integer))
     expect(entry.reload.target).to be_empty
     post "#{batch_url}.json"
     sign_in(other)

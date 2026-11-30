@@ -9,7 +9,7 @@ import { options } from "../lib/vsl-format";
 
 export default class VslFilters extends Component {
   get defaultSort() {
-    return this.args.people ? "contributions" : "updated";
+    return this.args.people ? "support" : "updated";
   }
 
   @cached
@@ -28,7 +28,7 @@ export default class VslFilters extends Component {
 
   get sortOptions() {
     return this.args.people
-      ? options("contributions", "updated", "name")
+      ? options("support", "contributions", "updated", "name")
       : options("updated", "progress", "name");
   }
 

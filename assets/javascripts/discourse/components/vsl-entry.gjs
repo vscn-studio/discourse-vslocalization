@@ -67,6 +67,7 @@ export default class VslEntry extends Component {
 
   change(field, value) {
     this.draft = {
+      ...this.draft,
       base: this.entry,
       source: this.source,
       target: this.target,
@@ -87,6 +88,7 @@ export default class VslEntry extends Component {
       base: this.entry,
       source: this.source,
       target: this.target,
+      suggestionId: this.draft?.suggestionId,
     };
     try {
       const result = await ajax(this.url + ".json", {
@@ -96,6 +98,7 @@ export default class VslEntry extends Component {
           source: submitted.source,
           target: submitted.target,
           confirm,
+          suggestion_id: submitted.suggestionId,
         },
       });
       this.draft = {
@@ -122,6 +125,10 @@ export default class VslEntry extends Component {
     const latest = this.conflict;
     this.draft = {
       base: latest,
+      suggestionId:
+        keepDraft && this.target !== this.entry.target
+          ? this.draft?.suggestionId
+          : undefined,
       source:
         keepDraft && this.source !== this.entry.source
           ? this.source
@@ -141,11 +148,19 @@ export default class VslEntry extends Component {
     const base = this.entry;
     const source = this.source;
     try {
-      const { suggestion } = await ajax(this.url + "/suggest.json", {
-        type: "POST",
-        data: { source, target: this.target },
-      });
-      this.draft = { base, source, target: suggestion };
+      const { suggestion, suggestion_id } = await ajax(
+        this.url + "/suggest.json",
+        {
+          type: "POST",
+          data: { source, target: this.target },
+        }
+      );
+      this.draft = {
+        base,
+        source,
+        target: suggestion,
+        suggestionId: suggestion_id,
+      };
     } catch (error) {
       this.error = extractError(error);
     } finally {

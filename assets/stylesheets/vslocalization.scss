@@ -309,13 +309,16 @@
   margin: 1rem 0;
   list-style: none;
 
-  a {
+  .vsl-avatar-button {
     display: inline-flex;
     padding: 2px;
+    border: 0;
     border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
   }
 
-  a:is(:hover, :focus-visible) {
+  .vsl-avatar-button:is(:hover, :focus-visible) {
     outline: 2px solid var(--tertiary);
   }
 
@@ -323,6 +326,123 @@
     width: 48px;
     height: 48px;
   }
+}
+
+.vsl-contributor {
+  overflow-wrap: anywhere;
+
+  h3 {
+    margin: 1.25em 0 0.5em;
+    font-size: var(--font-up-1);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.vsl-contributor-header {
+  display: grid;
+  grid-template-columns: 2.75em auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+
+  small {
+    display: block;
+    color: var(--primary-medium);
+  }
+}
+
+.vsl-contributor .vsl-contributor-votes {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: auto;
+  margin: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+
+  .post-voting-button {
+    padding: 0.25em;
+  }
+
+  .--downvote .d-icon {
+    transform: rotate(180deg);
+  }
+
+  .--voted .d-icon {
+    color: var(--success);
+  }
+
+  .--downvote.--voted .d-icon {
+    color: var(--danger);
+  }
+}
+
+.vsl-contribution-stats,
+.vsl-action-counts {
+  display: grid;
+  gap: 0.35rem 1.25rem;
+  margin: 0.75rem 0;
+}
+
+.vsl-contribution-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  dd {
+    font-size: var(--font-up-2);
+  }
+}
+
+.vsl-action-counts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75em;
+    padding-block: 0.2em;
+    border-bottom: 1px solid var(--primary-low);
+  }
+}
+
+.vsl-ai-share {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25em 0.6em;
+
+  strong {
+    font-size: var(--font-up-2);
+  }
+}
+
+.vsl-contributed-projects,
+.vsl-voter-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    gap: 0.35em 0.75em;
+    align-items: center;
+    flex-wrap: wrap;
+    padding-block: 0.3em;
+  }
+
+  li > :last-child {
+    margin-inline-start: auto;
+    color: var(--primary-medium);
+  }
+}
+
+.vsl-voter-list {
+  max-width: min(24rem, 80vw);
+  padding: 0.5em;
+  overflow-wrap: anywhere;
 }
 
 .vsl-pages {
