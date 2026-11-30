@@ -53,10 +53,11 @@ module ::DiscourseVsLocalization
     end
 
     def workspace
+      reviewed_at = Time.current
       preference = AiPreference.for_user(current_user) if current_user
       single_error = AiSuggestion.unavailable_reason(current_user, preference: preference)
       bulk_error = AiSuggestion.unavailable_reason(current_user, usage: :batch, preference: preference)
-      entries = project.entries.order(:key)
+      entries = project.entries.included.order(:key)
       if params[:q].present?
         entries =
           entries.where(
@@ -78,6 +79,8 @@ module ::DiscourseVsLocalization
       render json:
                paginate(entries, &:payload).merge(
                  project: project.summary,
+                 reviewed_at: reviewed_at.iso8601(6),
+                 can_manage_keys: project.keys_manageable_by?(current_user),
                  can_edit: Project.editable_by?(current_user),
                  can_delete: Project.deletable_by?(current_user),
                  ai_enabled: single_error.nil?,

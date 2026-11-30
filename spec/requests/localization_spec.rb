@@ -102,7 +102,7 @@ RSpec.describe "Vintage Story localization" do
 
   it "runs one project-wide AI batch, protects concurrent edits and can retry failed keys" do
     sign_in(user)
-    project = projects.create!(mod_id: "example", source_language: "en", target_language: "zh-cn")
+    project = projects.create!(mod_id: "example", creator: user, source_language: "en", target_language: "zh-cn")
     editor = DiscourseVsLocalization::Editor.new(project, user)
     entries = 27.times.map { |i| editor.create!(key: "key-#{i}", source: "Text #{i}", target: "") }
     kept = editor.create!(key: "existing", source: "Keep", target: "已有草稿")
@@ -180,7 +180,7 @@ RSpec.describe "Vintage Story localization" do
 
   it "stops an in-flight batch if AI is disabled before a suggestion is saved" do
     sign_in(user)
-    project = projects.create!(mod_id: "example", source_language: "en", target_language: "zh-cn")
+    project = projects.create!(mod_id: "example", creator: user, source_language: "en", target_language: "zh-cn")
     entry =
       DiscourseVsLocalization::Editor.new(project, user).create!(
         key: "lamp",

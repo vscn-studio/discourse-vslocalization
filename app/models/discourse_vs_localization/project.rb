@@ -29,6 +29,10 @@ module ::DiscourseVsLocalization
         )
     end
 
+    def keys_manageable_by?(user)
+      Project.editable_by?(user) && (creator_id == user.id || Project.deletable_by?(user))
+    end
+
     def summary
       request_missing_metadata
       {

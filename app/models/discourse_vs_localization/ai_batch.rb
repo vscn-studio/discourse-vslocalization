@@ -24,6 +24,7 @@ module ::DiscourseVsLocalization
           candidates =
             project
               .entries
+              .included
               .where(confirmed: false)
               .where("source ~ '[^[:space:]]' AND target !~ '[^[:space:]]'")
           count = candidates.update_all(ai_batch_id: batch.id)

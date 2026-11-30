@@ -189,6 +189,65 @@
   gap: 0.25rem;
 }
 
+.vsl-bulk-actions {
+  margin-block: 0.75rem;
+  gap: 0.5rem;
+}
+
+.vsl-key-search,
+.vsl-added-keys label {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.vsl-key-search {
+  flex-wrap: wrap;
+  align-items: end;
+
+  label {
+    flex: 1;
+    min-width: min(12rem, 100%);
+  }
+
+  input {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+.vsl-key-inclusion {
+  min-width: 0;
+  padding: 0;
+  margin: 1rem 0 0;
+  border: 0;
+}
+
+.vsl-added-keys {
+  padding: 0;
+  margin: 0.75rem 0;
+  list-style: none;
+
+  li {
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--primary-low);
+  }
+
+  label {
+    align-items: baseline;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  small {
+    color: var(--primary-medium);
+  }
+
+  .vsl-key-preview {
+    display: block;
+    white-space: pre-wrap;
+  }
+}
+
 .vsl-muted,
 .vsl-meta,
 .vsl-workspace-summary,

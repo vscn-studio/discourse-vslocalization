@@ -1,6 +1,6 @@
 en:
   site_settings:
-    vslocalization_delete_project_allowed_groups: "Groups allowed to permanently delete a localization project and its revision history. Defaults to admins."
+    vslocalization_delete_project_allowed_groups: "Groups allowed to manage user-added keys and permanently delete localization projects. Defaults to admins. Project creators can also manage their own project's user-added keys."
     vslocalization_enabled: "Enable Vintage Story localization at /l10n."
     vslocalization_source_language: "Source language for new projects. Use a game language file code such as en."
     vslocalization_target_language: "Target language for new projects. Use a game language file code such as zh-cn."

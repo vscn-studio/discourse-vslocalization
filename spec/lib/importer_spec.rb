@@ -10,6 +10,7 @@ RSpec.describe DiscourseVsLocalization::Importer do
     project =
       DiscourseVsLocalization::Project.create!(
         mod_id: "demo",
+        creator: user,
         source_language: "en",
         target_language: "zh-cn"
       )

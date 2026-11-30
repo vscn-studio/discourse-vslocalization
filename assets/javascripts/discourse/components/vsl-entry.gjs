@@ -15,10 +15,27 @@ import VslHistory from "./modal/vsl-history";
 export default class VslEntry extends Component {
   @service modal;
 
-  @tracked draft;
-  @tracked conflict;
   @tracked error;
-  @tracked busy = false;
+
+  get draft() {
+    return this.args.drafts.get(this.args.entry.id);
+  }
+
+  set draft(value) {
+    if (value) {
+      this.args.drafts.set(this.args.entry.id, value);
+    } else {
+      this.args.drafts.delete(this.args.entry.id);
+    }
+  }
+
+  get conflict() {
+    return this.draft?.conflict;
+  }
+
+  get busy() {
+    return this.args.bulkBusy || this.args.busyEntries.has(this.args.entry.id);
+  }
 
   get entry() {
     return this.draft?.base ?? this.args.entry;
@@ -82,7 +99,7 @@ export default class VslEntry extends Component {
 
   @action
   async save(confirm) {
-    this.busy = true;
+    this.args.busyEntries.add(this.entry.id);
     this.error = null;
     const submitted = {
       base: this.entry,
@@ -111,12 +128,11 @@ export default class VslEntry extends Component {
     } catch (error) {
       const latest = error.jqXHR?.responseJSON?.entry;
       if (latest) {
-        this.draft = submitted;
-        this.conflict = latest;
+        this.draft = { ...submitted, conflict: latest };
       }
       this.error = extractError(error);
     } finally {
-      this.busy = false;
+      this.args.busyEntries.delete(submitted.base.id);
     }
   }
 
@@ -138,12 +154,12 @@ export default class VslEntry extends Component {
           ? this.target
           : latest.target,
     };
-    this.conflict = this.error = null;
+    this.error = null;
   }
 
   @action
   async suggest() {
-    this.busy = true;
+    this.args.busyEntries.add(this.entry.id);
     this.error = null;
     const base = this.entry;
     const source = this.source;
@@ -164,7 +180,7 @@ export default class VslEntry extends Component {
     } catch (error) {
       this.error = extractError(error);
     } finally {
-      this.busy = false;
+      this.args.busyEntries.delete(base.id);
     }
   }
 
@@ -183,7 +199,7 @@ export default class VslEntry extends Component {
   @action
   async afterRestore() {
     await this.args.refresh();
-    this.draft = this.error = this.conflict = null;
+    this.draft = this.error = null;
   }
 
   <template>
@@ -262,11 +278,13 @@ export default class VslEntry extends Component {
           <DButton
             class="btn-default"
             @label="vsl.keep_draft"
+            @disabled={{this.busy}}
             @action={{fn this.useLatest true}}
           />
           <DButton
             class="btn-default"
             @label="vsl.use_latest"
+            @disabled={{this.busy}}
             @action={{fn this.useLatest false}}
           />
         </div>

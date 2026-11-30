@@ -9,6 +9,7 @@ RSpec.describe "Localization contributor details" do
   let(:project) do
     DiscourseVsLocalization::Project.create!(
       mod_id: "testmod",
+      creator: author,
       source_language: "en",
       target_language: "zh-cn"
     )

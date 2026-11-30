@@ -1,6 +1,6 @@
 zh_CN:
   site_settings:
-    vslocalization_delete_project_allowed_groups: "可以永久删除整个本地化项目及其修订历史的群组。默认仅限管理员。"
+    vslocalization_delete_project_allowed_groups: "可以管理用户新增键、永久删除本地化项目及其修订历史的群组。默认为管理员。项目创建者也可管理自己项目的新增键。"
     vslocalization_enabled: "启用复古物语本地化协作页面 /l10n。"
     vslocalization_source_language: "新项目的来源语言，使用游戏语言文件名中的代码，如 en。"
     vslocalization_target_language: "新项目的目标语言，使用游戏语言文件名中的代码，如 zh-cn。"

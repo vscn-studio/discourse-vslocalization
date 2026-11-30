@@ -11,6 +11,7 @@ RSpec.describe "Localization AI settings and recovery" do
   let(:project) do
     DiscourseVsLocalization::Project.create!(
       mod_id: "demo",
+      creator: owner,
       source_language: "en",
       target_language: "zh-cn"
     )

@@ -22,11 +22,14 @@ export default class VslAddEntry extends Component {
     this.error = null;
     try {
       const data = Object.fromEntries(new FormData(event.currentTarget));
-      await ajax("/l10n/" + this.args.model.project.id + "/entries.json", {
-        type: "POST",
-        data,
-      });
-      await this.args.model.refresh();
+      const { entry } = await ajax(
+        "/l10n/" + this.args.model.project.id + "/entries.json",
+        {
+          type: "POST",
+          data,
+        }
+      );
+      await this.args.model.afterAdd(entry);
       this.args.closeModal();
     } catch (error) {
       this.error = extractError(error);

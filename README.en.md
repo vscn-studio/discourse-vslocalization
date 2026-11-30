@@ -13,6 +13,10 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
 
+**Save all drafts** saves your edits across pages and filters in the current project. **Confirm all** also confirms translated entries awaiting review throughout the project. Translations others updated after the workspace last loaded stay open for review. You can compare conflicting versions and continue editing your draft. Each change has its own revision.
+
+Keys added manually by contributors await inclusion. The project creator, site admins and members of the configured management groups can open **Manage user-added keys**, filter by contributor and check or uncheck individual keys. Included keys appear in the workspace, project progress and bulk AI translation. Unchecking preserves the text, confirmation status and history for later inclusion. Managers' own additions, new keys from files and keys present before upgrading are included by default.
+
 **Progress is the percentage of keys with a confirmed translation.** Translations found in the release start in **Needs review**. An empty project appears under **In progress**. Once every key is confirmed, the project moves to **Completed**. Saving an edited translation as a draft reopens it for review. **Project details** shows separate counts for total, translated and confirmed keys.
 
 Open **Revision history** on a key to see who added, imported, edited, confirmed or restored it, when the change happened and what changed. Restoring an earlier version adds a revision. If two contributors edit the same key, the second person to save can compare the latest version and keep editing their own draft.
@@ -69,7 +73,7 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | Setting                                        | Default  | Purpose                                                        |
 | ---------------------------------------------- | -------- | -------------------------------------------------------------- |
 | `vslocalization_enabled`                       | `false`  | Enable the workspace, API and file imports                     |
-| `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to delete entire projects                       |
+| `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to manage user-added keys and delete projects |
 | `vslocalization_source_language`               | `en`     | Source language for new projects                               |
 | `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
 | `vslocalization_ai_enabled`                    | `true`   | Master switch for community and personal AI |

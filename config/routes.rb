@@ -22,8 +22,11 @@ DiscourseVsLocalization::Engine.routes.draw do
     post "/import" => "projects#import"
     delete "/" => "projects#destroy"
     post "/entries" => "entries#create"
+    put "/entries/bulk" => "entries#bulk"
+    get "/entries/added" => "entries#added"
     scope "/entries/:entry_id", constraints: { entry_id: /\d+/ } do
       put "/" => "entries#update"
+      put "/inclusion" => "entries#inclusion"
       get "/history" => "entries#history"
       post "/restore" => "entries#restore"
       post "/suggest" => "entries#suggest"

@@ -11,6 +11,7 @@ enabled_site_setting :vslocalization_enabled
 register_asset "stylesheets/vslocalization.scss"
 %w[
   language
+  list-check
   vote-up
   vote-up-filled
   arrow-up

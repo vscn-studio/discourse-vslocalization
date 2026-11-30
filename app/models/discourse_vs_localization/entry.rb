@@ -5,6 +5,8 @@ module ::DiscourseVsLocalization
     self.table_name = "vsl_entries"
     belongs_to :project
     has_many :revisions
+    has_one :creation_revision, -> { where(version: 1, action: "create") }, class_name: "DiscourseVsLocalization::Revision"
+    scope :included, -> { where(included: true) }
 
     MAX_TEXT = 65_535
     validates :key, presence: true, length: { maximum: 512 }, format: { without: /[[:cntrl:]]/ }
@@ -19,11 +21,11 @@ module ::DiscourseVsLocalization
     end
 
     def needs_translation?
-      !confirmed? && target.blank? && source.present?
+      included? && !confirmed? && target.blank? && source.present?
     end
 
     def payload
-      slice(:id, :key, :version).merge(snapshot)
+      slice(:id, :key, :version, :included).merge(snapshot)
     end
   end
 end

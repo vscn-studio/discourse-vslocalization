@@ -48,6 +48,7 @@ module ::DiscourseVsLocalization
           created_at: now
         }
         result[entry.new_record? ? :added : :updated] += 1
+        next unless entry.included?
         project.total_count += 1 if entry.new_record?
         project.translated_count += 1 if previous["target"].blank? && entry.target.present?
         project.confirmed_count -= 1 if previous["confirmed"]
