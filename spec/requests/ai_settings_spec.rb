@@ -139,8 +139,9 @@ RSpec.describe "Localization AI settings and recovery" do
     project.update!(total_count: 1235)
     SiteSetting.vslocalization_community_ai_bulk_enabled = true
     allow(ai).to receive(:community_enabled?).and_return(true)
-    post "#{batch_url}.json"
-    batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
+    batch = DiscourseVsLocalization::AiBatch.create!(project: project, user: owner, total: 1235)
+    project.entries.update_all(ai_batch_id: batch.id)
+    jobs << { batch_id: batch.id, entry_id: project.entries.minimum(:id) }
     batch.update_column(:updated_at, 1.hour.ago)
     callbacks = []
     allow(Scheduler::Defer).to receive(:later) { |*, **, &block| callbacks << block }
@@ -178,10 +179,90 @@ RSpec.describe "Localization AI settings and recovery" do
     expect(jobs.size).to eq(1)
   end
 
+  it "recovers one stalled part while another is translating and only retries its missing translations" do
+    sign_in(owner)
+    put "#{settings_url}.json", params: { preference: personal }
+    SiteSetting.vslocalization_ai_bulk_concurrency = 2
+    limit = DiscourseVsLocalization::AiBatch::MAX_ENTRIES_PER_REQUEST
+    count = 3 * limit
+    project.entries.insert_all!(count.times.map { |i| { key: "demo:k-#{i}", source: "Text #{i}" } })
+    ids = project.entries.order(:id).ids
+    project.update!(total_count: count)
+    post "#{batch_url}.json"
+    batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
+    expect(jobs.size).to eq(2)
+    first, stalled = jobs.shift(2)
+    worker = Jobs::VslTranslateEntry.new
+    missing_id = ids[limit + 1]
+    calls = []
+
+    allow(ai).to receive(:generate_batch) do |_, group, _|
+      requested = group.map(&:id)
+      calls << requested
+      targets = requested.to_h { |id| [id, "译文 #{id}"] }
+      if requested.first == ids.first
+        batch.parts.find(stalled[:part_id]).update_column(:updated_at, 2.minutes.ago)
+        Jobs::VslResumeAiBatches.new.execute({})
+        expect(jobs).to eq([stalled])
+        worker.execute(jobs.shift)
+        worker.execute(stalled)
+        worker.execute(first)
+        expect(batch.reload).to have_attributes(state: "running", translated: limit - 1)
+        item = project.entries.find(ids.first)
+        editor.change!(item.id, version: item.version, source: item.source, target: "人工译文")
+      elsif requested.size > 1
+        targets.delete(missing_id)
+      end
+      targets
+    end
+    worker.execute(first)
+    worker.execute(jobs.shift) until jobs.empty?
+    expect(calls).to eq([ids.first(limit), ids.slice(limit, limit), [missing_id], ids.last(limit)])
+    expect(batch.reload).to have_attributes(state: "completed", translated: count - 1, skipped: 1, failed: 0)
+    expect(project.reload).to have_attributes(translated_count: count, confirmed_count: 0)
+    expect(project.entries.find(ids.first).target).to eq("人工译文")
+    entry = project.entries.find(missing_id)
+    expect(entry).to have_attributes(version: 2, confirmed: false, target: "译文 #{missing_id}")
+    expect(entry.revisions.sole).to have_attributes(
+      user_id: owner.id, version: 2, action: "ai", translation_origin: "batch",
+      before: { "source" => entry.source, "target" => "", "confirmed" => false }, after: entry.snapshot
+    )
+    expect(DiscourseVsLocalization::Revision.where(action: "ai").count).to eq(count - 1)
+  end
+
+  it "discards other parts' in-flight replies when one hits the provider rate limit" do
+    sign_in(owner)
+    put "#{settings_url}.json", params: { preference: personal }
+    long = "x" * DiscourseVsLocalization::AiBatch::MAX_TEXT_BYTES_PER_REQUEST
+    entries = 3.times.map { |i| editor.create!(key: "book-#{i}", source: long, target: "") }
+    SiteSetting.vslocalization_ai_bulk_concurrency = 2
+    post "#{batch_url}.json"
+    expect(jobs.size).to eq(2)
+    worker = Jobs::VslTranslateEntry.new
+    expect(ai).to receive(:generate_batch).twice do |_, group, _|
+      if group.first.id == entries.first.id
+        worker.execute(jobs.shift)
+        { group.first.id => "Late translation" }
+      else
+        raise DiscourseVsLocalization::AiSuggestion::Unavailable, "rate_limit"
+      end
+    end
+    worker.execute(jobs.shift)
+    get "#{batch_url}.json"
+    expect(response.parsed_body.fetch("batch")).to include(
+      "state" => "stopped", "translated" => 0, "failed" => 1, "error" => I18n.t("vsl.ai_errors.rate_limit")
+    )
+    expect(project.reload.translated_count).to eq(0)
+    expect(entries.map { |item| item.reload.target }).to all(eq(""))
+    expect(DiscourseVsLocalization::Revision.where(action: "ai")).to be_empty
+    expect(jobs).to be_empty
+  end
+
   it "discards a late result after an expired claim has been taken over" do
     sign_in(owner)
     entry
-    stone = editor.create!(key: "stone", source: "Stone", target: "")
+    long = "x" * DiscourseVsLocalization::AiBatch::MAX_TEXT_BYTES_PER_REQUEST
+    stone = editor.create!(key: "stone", source: long, target: "")
     SiteSetting.vslocalization_community_ai_bulk_enabled = true
     allow(ai).to receive(:community_enabled?).and_return(true)
     post "#{batch_url}.json"
@@ -192,12 +273,14 @@ RSpec.describe "Localization AI settings and recovery" do
       calls += 1
       target = calls == 1 ? "late" : "recovered"
       if calls == 1
-        batch.update_column(:claim_until, 1.second.ago)
+        batch.parts.find(job.fetch(:part_id)).update_column(:claim_until, 1.second.ago)
         Jobs::VslTranslateEntry.new.execute(job)
       end
       entries.to_h { |item| [item.id, target] }
     end
     Jobs::VslTranslateEntry.new.execute(job)
+    expect(batch.reload).to have_attributes(state: "running", translated: 1)
+    Jobs::VslTranslateEntry.new.execute(jobs.shift)
     expect(batch.reload).to have_attributes(state: "completed", translated: 2)
     [entry, stone].each do |item|
       expect(item.reload.target).to eq("recovered")
@@ -236,6 +319,7 @@ RSpec.describe "Localization AI settings and recovery" do
 
   it "bounds requests by entry count and UTF-8 size and saves out-of-order translations by ID" do
     sign_in(owner)
+    SiteSetting.vslocalization_ai_bulk_concurrency = 1
     put "#{settings_url}.json", params: { preference: personal }
     allow(SiteSetting).to receive(:vslocalization_ai_glossary).and_return("Axe = 斧")
     batch_class = DiscourseVsLocalization::AiBatch
@@ -260,6 +344,7 @@ RSpec.describe "Localization AI settings and recovery" do
       end
     end
     post "#{batch_url}.json"
+    expect(jobs.size).to eq(1)
     worker = Jobs::VslTranslateEntry.new
     worker.execute(jobs.shift) until jobs.empty?
     expect(requests).to eq([keys.take(count), [keys[count]], keys[count + 1, 2], [keys[-2]], [keys.last]])

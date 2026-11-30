@@ -6,11 +6,9 @@ module ::Jobs
 
     def execute(_args)
       return unless SiteSetting.vslocalization_enabled
-      # Requeue the next pending key if Sidekiq stopped between saving and enqueueing.
-      ::DiscourseVsLocalization::AiBatch
-        .where(state: "running", updated_at: ..1.minute.ago)
-        .where("claim_until IS NULL OR claim_until <= ?", Time.current)
-        .find_each(&:enqueue_next)
+      ::DiscourseVsLocalization::AiBatch.where(state: "running").find_each do |batch|
+        batch.enqueue_next(stalled_only: true)
+      end
     end
   end
 end

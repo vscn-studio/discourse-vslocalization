@@ -79,6 +79,7 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | `vslocalization_ai_enabled`                    | `true`   | Master switch for community and personal AI |
 | `vslocalization_community_ai_suggestions_enabled` | `true` | Allow the community model for individual suggestions and proofreading |
 | `vslocalization_community_ai_bulk_enabled` | `false` | Allow the community model for bulk translation |
+| `vslocalization_ai_bulk_concurrency` | `4` | Maximum simultaneous requests per new bulk translation job, from 1 to 4 |
 | `vslocalization_ai_prompt`                     | Empty    | Additional style and proofreading instructions                 |
 | `vslocalization_ai_glossary`                   | Empty    | Preferred terminology, one pair per line, such as `ingot = 锭` |
 
@@ -88,7 +89,9 @@ Personal keys are encrypted on the server. Leave the key blank to reuse it, or e
 
 **AI translate all** processes untranslated entries with source text. A request groups up to 24 short entries with a combined limit of 4 KiB for keys and source text. Each group shares the initiating player's current prompt and glossary. An entry that exceeds the size limit is sent on its own. Translations are matched by ID. Entries with missing, duplicate or invalid results are retried individually once.
 
-The progress bar updates after each group and counts individual entries. Each draft has its own revision under the initiating player's name. Entries edited while the request was in progress are skipped. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
+Sidekiq can translate up to four groups at a time by default, depending on how many worker threads are available. The site limit applies to both community and personal AI. If the provider frequently rate-limits requests, lower the limit before retrying untranslated entries.
+
+Each group is saved as it returns and the progress bar updates by entry count. Each draft has its own revision under the initiating player's name. Entries edited while the request was in progress are skipped. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
 
 By default the community model is available for individual suggestions and proofreading. Personal AI supports both individual and bulk translation. The player who started the batch or a site admin can select **Stop bulk translation**. Saved drafts and revisions are kept, and a reply that arrives after the stop is discarded. Select **Continue with untranslated entries** to process the remaining keys.
 

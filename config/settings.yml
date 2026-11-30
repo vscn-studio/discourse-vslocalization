@@ -30,6 +30,10 @@ vslocalization:
     default: true
   vslocalization_community_ai_bulk_enabled:
     default: false
+  vslocalization_ai_bulk_concurrency:
+    default: 4
+    min: 1
+    max: 4
   vslocalization_ai_prompt:
     default: ""
     textarea: true

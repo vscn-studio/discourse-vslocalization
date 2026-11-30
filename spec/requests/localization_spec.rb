@@ -126,11 +126,11 @@ RSpec.describe "Vintage Story localization" do
     expect(batch).to include("total" => 27, "state" => "running")
     post "#{url}.json"
     expect(response.parsed_body.fetch("batch")).to eq(batch)
-    expect(queue.length).to eq(1)
+    expect(queue.length).to eq(2)
     queue.clear
-    DiscourseVsLocalization::AiBatch.find(batch["id"]).update_column(:updated_at, 20.minutes.ago)
+    DiscourseVsLocalization::AiBatch.find(batch["id"]).parts.update_all(updated_at: 20.minutes.ago)
     Jobs::VslResumeAiBatches.new.execute({})
-    expect(queue.length).to eq(1)
+    expect(queue.length).to eq(2)
     allow(ai).to receive(:generate_batch) do |_project, group, _user|
       group.each_with_object({}) do |entry, result|
         if entry.id == entries.first.id

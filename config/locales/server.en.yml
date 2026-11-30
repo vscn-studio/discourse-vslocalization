@@ -10,6 +10,7 @@ en:
     vslocalization_ai_enabled: "Allow contributors to use community or personal AI for suggestions, proofreading and bulk translation."
     vslocalization_community_ai_suggestions_enabled: "Allow individual suggestions and proofreading to use the community’s default Discourse AI model."
     vslocalization_community_ai_bulk_enabled: "Allow bulk translation to use the community’s default Discourse AI model."
+    vslocalization_ai_bulk_concurrency: "Maximum simultaneous AI requests per new bulk translation job (1 to 4). Lower this for providers with tighter rate limits."
     vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
     vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
   vsl:

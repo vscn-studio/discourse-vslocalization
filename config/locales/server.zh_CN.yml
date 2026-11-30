@@ -10,6 +10,7 @@ zh_CN:
     vslocalization_ai_enabled: "允许玩家使用社区 AI 或个人 AI 逐键翻译、校对及批量翻译。"
     vslocalization_community_ai_suggestions_enabled: "允许「AI 翻译与校对」使用社区的 Discourse AI 默认模型。"
     vslocalization_community_ai_bulk_enabled: "允许「一键全部 AI 翻译」使用社区的 Discourse AI 默认模型。"
+    vslocalization_ai_bulk_concurrency: "每个新批量翻译任务同时向 AI 发送的最大请求数（1 至 4）。服务商限流时可调低。"
     vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
     vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
   vsl:
