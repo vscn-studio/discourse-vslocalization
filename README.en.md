@@ -8,7 +8,7 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 
 ## Contribute a translation
 
-1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Under **Contributors**, search by username to see a member's revision and project counts.
+1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Project rows show the cover, author and progress. The mod name and **Official mod page** open its Vintage Story ModDB page. In **Contributors**, select an avatar to open the contributor’s profile.
 2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
 3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
@@ -23,7 +23,7 @@ Guests can browse projects and history on public sites. Active members in good s
 
 ## Installation
 
-Requires Discourse `2026.5.0` or later. The site imports uploaded language files directly. Sidekiq independently fetches catalog details such as the mod name, author and cover from the official ModDB.
+Requires Discourse `2026.5.0` or later. The site imports uploaded language files directly. When `discourse-vsmod` is enabled, the plugin reads mod names, authors, covers and releases from its local catalog and project snapshots. Sidekiq fetches official ModDB metadata on a local miss.
 
 ### Docker
 
@@ -64,15 +64,24 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to delete entire projects                       |
 | `vslocalization_source_language`               | `en`     | Source language for new projects                               |
 | `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
-| `vslocalization_ai_enabled`                    | `false`  | Enable AI translation and proofreading for individual keys     |
+| `vslocalization_ai_enabled`                    | `false`  | Enable individual AI suggestions and bulk translation     |
 | `vslocalization_ai_prompt`                     | Empty    | Additional style and proofreading instructions                 |
 | `vslocalization_ai_glossary`                   | Empty    | Preferred terminology, one pair per line, such as `ingot = 锭` |
 
 To use AI, enable Discourse AI, set its default model (`ai_default_llm_model`), then enable this plugin's AI setting. **Suggest or proofread with AI** sends the mod ID, key, source text and current translation to that model with the language pair, instructions and glossary. The suggestion appears in the editor for a contributor to review and save or confirm.
 
+**AI translate all** translates entries across the project that have source text and no translation. Each result is saved for review and attributed to the user who started the batch. Reopen the workspace to see translated, skipped and failed counts. The worker skips concurrent edits. Starting another batch retries entries that are still untranslated.
+
 The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
 
-For English-to-Simplified-Chinese projects, the Chinese README includes a prompt and a glossary excerpt you can paste into the two AI settings. [Chinese configuration example](README.md#英译简中配置示例)
+For English-to-Simplified-Chinese projects, enter the contents of each file in the corresponding site setting.
+
+| Site setting | File |
+| --- | --- |
+| `vslocalization_ai_prompt` | [Translation and proofreading instructions](localization-AI-prompt.txt) |
+| `vslocalization_ai_glossary` | [English-to-Simplified-Chinese game glossary](localization-AI-glossary.txt) |
+
+Each suggestion sends both settings in full. For models with a smaller context window, select the glossary sections relevant to your mods. The glossary draws on the VSCN terminology project and bilingual game and mod files. [VSCN terminology](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
 
 ## Run the tests
 

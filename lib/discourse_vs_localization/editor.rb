@@ -27,7 +27,7 @@ module ::DiscourseVsLocalization
       end
     end
 
-    def change!(entry_id, version:, source: nil, target: nil, confirm: false, restore: nil)
+    def change!(entry_id, version:, source: nil, target: nil, confirm: false, restore: nil, action: nil)
       @project.with_lock do
         entry = @project.entries.find(entry_id)
         raise Conflict.new(entry) unless entry.version.to_s == version.to_s
@@ -38,7 +38,7 @@ module ::DiscourseVsLocalization
         else
           entry.assign_attributes(source: source, target: target)
           entry.confirmed = confirm if confirm || entry.changed?
-          action = confirm ? "confirm" : "edit"
+          action ||= confirm ? "confirm" : "edit"
         end
         return entry unless entry.changed?
         entry.version += 1

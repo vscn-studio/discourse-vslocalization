@@ -3,7 +3,7 @@
 module ::DiscourseVsLocalization
   class ProjectsController < BaseController
     skip_before_action :check_xhr, only: :page
-    before_action :ensure_editor, only: %i[create import destroy]
+    before_action :ensure_editor, only: %i[create import destroy start_ai_batch]
     rescue_from ModArchive::Invalid do |error|
       render json: { errors: [error.message] }, status: :unprocessable_entity
     end
@@ -77,8 +77,22 @@ module ::DiscourseVsLocalization
                  project: project.summary,
                  can_edit: Project.editable_by?(current_user),
                  can_delete: Project.deletable_by?(current_user),
-                 ai_enabled: AiSuggestion.enabled?
+                 ai_enabled: AiSuggestion.enabled?,
+                 ai_batch: AiBatch.find_by(project_id: project.id)&.payload
                )
+    end
+
+    def ai_batch
+      render json: { batch: AiBatch.find_by(project_id: project.id)&.payload }
+    end
+
+    def start_ai_batch
+      unless AiSuggestion.enabled?
+        render json: { errors: [I18n.t("vsl.ai_unavailable")] }, status: :service_unavailable
+        return
+      end
+      RateLimiter.new(current_user, "vsl-start-ai-batch", 10, 1.minute).performed!
+      render json: { batch: AiBatch.start!(project, current_user).payload }, status: :accepted
     end
 
     def import
@@ -123,11 +137,17 @@ module ::DiscourseVsLocalization
         revisions
           .group("users.id")
           .select(
-            "users.username, COUNT(*) AS edits, COUNT(DISTINCT vsl_entries.project_id) AS mods, MAX(vsl_revisions.created_at) AS last_edit"
+            "users.username, users.uploaded_avatar_id, COUNT(*) AS edits, COUNT(DISTINCT vsl_entries.project_id) AS mods, MAX(vsl_revisions.created_at) AS last_edit"
           )
           .order(Arel.sql(order), "users.id")
       paginate(rows, total: revisions.distinct.count(:user_id)) do |row|
-        { username: row.username, edits: row.edits, mods: row.mods, last_edit: row.last_edit }
+        {
+          username: row.username,
+          avatar_template: User.avatar_template(row.username, row.uploaded_avatar_id),
+          edits: row.edits,
+          mods: row.mods,
+          last_edit: row.last_edit
+        }
       end
     end
 

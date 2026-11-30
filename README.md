@@ -8,7 +8,7 @@
 
 ## 参与翻译
 
-1. 从侧栏「模组本地化」打开项目列表。可按模组名称、ID、贡献者或进度筛选，按更新时间、名称或进度排序。在「贡献者」中搜索用户名，可查看修订次数和参与项目数。
+1. 从侧栏「模组本地化」打开项目列表。可按模组名称、ID、贡献者或进度筛选，按更新时间、名称或进度排序。卡片显示模组封面、作者和进度，点击模组名称或「官方模组页面」可打开官方 ModDB 详情。「贡献者」以头像网格显示搜索结果，点击头像可查看个人主页。
 2. 点击「创建本地化」，输入游戏内模组 ID，例如 `carryon`。每个 ID 对应一个项目，不区分大小写。已有项目可直接打开。
 3. 创建时可选择文件，也可稍后在协作页点击「导入语言文件」。上传完整模组 ZIP 时，插件读取 `assets/<资源域>/lang/` 下与项目语言匹配的 JSON。也支持仅含 `lang/` 的 ZIP、根目录为语言文件的 ZIP，以及单个 `en.json` 或 `zh-cn.json`。缺省资源域使用项目的模组 ID。
 4. 点击项目右侧的「参与协作」进入编辑页。按键名、原文或译文搜索，在词条右侧选择「保存草稿」或「确认译文」。添加扩展键时可以指定资源域，省略时使用模组 ID，例如输入 `drop-notice` 会得到 `carryon:drop-notice`。
@@ -23,7 +23,7 @@
 
 ## 安装并启用
 
-需要 Discourse `2026.5.0` 或更新版本。语言文件直接在本站导入。Sidekiq 独立从官方 ModDB 获取模组名称、作者和封面等资料。
+需要 Discourse `2026.5.0` 或更新版本。语言文件直接在本站导入。启用 `discourse-vsmod` 时，插件优先从其本地目录和已同步的项目快照读取模组名称、作者、封面及版本。找不到对应记录时，Sidekiq 才从官方 ModDB 补取。
 
 ### Docker 部署
 
@@ -64,41 +64,26 @@ RAILS_ENV=development bundle exec rake db:migrate
 | `vslocalization_delete_project_allowed_groups` | `admins` | 可删除整个项目的群组                  |
 | `vslocalization_source_language`               | `en`     | 新项目的来源语言                      |
 | `vslocalization_target_language`               | `zh-cn`  | 新项目的目标语言                      |
-| `vslocalization_ai_enabled`                    | `false`  | 启用逐键 AI 翻译与校对                |
+| `vslocalization_ai_enabled`                    | `false`  | 启用逐键校对和批量 AI 翻译                |
 | `vslocalization_ai_prompt`                     | 空       | 补充译文风格和校对要求                |
 | `vslocalization_ai_glossary`                   | 空       | 术语对照，每行一组，例如 `ingot = 锭` |
 
 使用 AI 时，先启用 Discourse AI 并设置其默认模型 `ai_default_llm_model`，再开启本插件的 AI 选项。「AI 翻译与校对」会把模组 ID、语言键、原文和当前译文连同语言对、提示词及术语表发给该模型。建议填入编辑框，由贡献者检查后保存或确认。
 
+「一键全部 AI 翻译」会处理整个项目中有原文且译文为空的键。每条结果以发起者名义保存为待确认草稿并写入修订历史。任务在后台运行，重新打开协作页可查看已译、跳过和失败数。翻译期间有人改过的词条会跳过，再次运行可重试仍未翻译的词条。
+
 工作区顶部的「推送」按钮为 GitHub Pull Request 预留，当前处于禁用状态。
 
 ### 英译简中配置示例
 
-**提示词（`vslocalization_ai_prompt`）**
+| 站点设置 | 填入的内容 |
+| --- | --- |
+| `vslocalization_ai_prompt` | [逐键翻译与校对提示词](localization-AI-prompt.txt) |
+| `vslocalization_ai_glossary` | [英译简中游戏术语表](localization-AI-glossary.txt) |
 
-```text
-将复古物语模组文本译为项目指定的目标语言。翻译为简体中文时，按随附术语表选用《复古物语译名标准化》中的译名，优先匹配完整词组。
-结合语言键判断文本用途。物品和方块使用名称，操作按钮使用简短的动词短语。
-已有译文时，校对误译、漏译和术语用法。准确、自然的译文可直接沿用。
-保留 {0}、{1} 等占位符、格式标签和换行，只返回该词条的最终译文。
-```
+把文件正文填入对应设置。插件会随每次逐键请求发送这两项设置的全文。模型上下文较小时，可只选术语表中相关的主题段落。方括注记用于辨义，例如矿石 `bauxite` 是“铝土矿”，加工后的 `crushed bauxite` 是“粉碎的铝土矿”。
 
-**术语表（`vslocalization_ai_glossary`）**
-
-词典位于汉化包的 `projects/translation-terminology/zh-cn/` 目录。可以按主题打开 JSON 文件，也可以在网页上查词。把需要的词条按 `英文 = 中文` 每行一组粘贴到该设置，插件会将填写的全文随每次请求发给模型。[复古物语译名标准化](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
-
-```text
-ingot = 锭
-iron bloom = 铁坯
-bloomery = 锻铁炉
-helve hammer = 柄锤
-quern = 石磨
-temporal gear = 时空齿轮
-temporal storm = 时空风暴
-temporal stability = 时空稳态
-```
-
-例如，`Temporal stability: {0}%` 可译为 `时空稳态：{0}%`。
+提示词也包含游戏格式的示例，如 `Temperature: {0:0.#}°C` 译为 `温度：{0:0.#}°C`。术语依据汉化包的分类词表、本体和模组语言文件整理。[复古物语译名标准化](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
 
 ## 运行测试
 

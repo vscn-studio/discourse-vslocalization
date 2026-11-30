@@ -14,7 +14,8 @@ module ::DiscourseVsLocalization
     validate do
       errors.add(:base, I18n.t("vsl.same_language")) if source_language == target_language
     end
-    after_create_commit { Jobs.enqueue(:vsl_fetch_mod_metadata, project_id: id) }
+    before_create { self.metadata = ModMetadata.from_library(mod_id) || metadata if metadata.blank? }
+    after_create_commit :request_missing_metadata
 
     def self.editable_by?(user)
       !!(user && user.active? && !user.staged? && !user.suspended? && !user.silenced?)
@@ -29,6 +30,7 @@ module ::DiscourseVsLocalization
     end
 
     def summary
+      request_missing_metadata
       {
         id: id,
         mod_id: mod_id,
@@ -44,6 +46,17 @@ module ::DiscourseVsLocalization
         creator: creator&.username,
         updated_at: updated_at
       }
+    end
+
+    private
+
+    def request_missing_metadata
+      return if metadata["official_url"].present? && metadata["name"].present? &&
+        metadata.key?("logo") && metadata.key?("author")
+      # Coalesce page visits for older projects with missing data and unlisted mod IDs.
+      if Discourse.redis.set("vsl:metadata:#{id}", "1", nx: true, ex: 1.hour.to_i)
+        Jobs.enqueue(:vsl_fetch_mod_metadata, project_id: id)
+      end
     end
   end
 end

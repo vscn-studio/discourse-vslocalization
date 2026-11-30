@@ -14,6 +14,7 @@ register_asset "stylesheets/vslocalization.scss"
   cubes
   pen-to-square
   circle-info
+  arrow-up-right-from-square
   clock-rotate-left
   wand-magic-sparkles
   cloud-arrow-up

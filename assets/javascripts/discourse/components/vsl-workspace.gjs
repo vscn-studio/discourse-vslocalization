@@ -1,20 +1,19 @@
 import Component from "@glimmer/component";
 import { tracked } from "@glimmer/tracking";
 import { array } from "@ember/helper";
-import { on } from "@ember/modifier";
 import { action } from "@ember/object";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 import { ajax } from "discourse/lib/ajax";
 import { popupAjaxError } from "discourse/lib/ajax-error";
-import { eq } from "discourse/truth-helpers";
 import DButton from "discourse/ui-kit/d-button";
 import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
-import { options } from "../lib/vsl-format";
 import VslAddEntry from "./modal/vsl-add-entry";
 import VslImportFile from "./modal/vsl-import-file";
+import VslAiBatch from "./vsl-ai-batch";
 import VslEntry from "./vsl-entry";
+import VslFilters from "./vsl-filters";
 import VslPagination from "./vsl-pagination";
 import VslProgress from "./vsl-progress";
 
@@ -35,10 +34,6 @@ export default class VslWorkspace extends Component {
       return i18n("vsl.import_result", this.lastImport.result);
     }
     return this.project.total === 0 ? i18n("vsl.awaiting_upload") : null;
-  }
-
-  get states() {
-    return options("untranslated", "review", "confirmed");
   }
 
   @action
@@ -86,13 +81,9 @@ export default class VslWorkspace extends Component {
   }
 
   @action
-  search(event) {
-    event.preventDefault();
-    this.router.transitionTo("l10n-project", this.project.id, {
-      queryParams: {
-        ...Object.fromEntries(new FormData(event.currentTarget)),
-        page: 1,
-      },
+  search({ q, state }) {
+    return this.router.transitionTo("l10n-project", this.project.id, {
+      queryParams: { q: q || "", state: state || "", page: 1 },
     });
   }
 
@@ -158,31 +149,20 @@ export default class VslWorkspace extends Component {
       {{#if this.importMessage}}
         <div class="vsl-notice" role="status">{{this.importMessage}}</div>
       {{/if}}
-      {{#each (array @data.filters) key="@identity" as |filters|}}
-        <form class="vsl-filters" {{on "submit" this.search}}>
-          <label class="vsl-search"><span>{{i18n "vsl.key_search"}}</span>
-            <input
-              type="search"
-              name="q"
-              value={{filters.q}}
-              maxlength="200"
-              placeholder={{i18n "vsl.key_search_hint"}}
-            />
-          </label>
-          <label><span>{{i18n "vsl.state"}}</span><select name="state">
-              <option value="">{{i18n "vsl.all_states"}}</option>
-              {{#each this.states as |choice|}}<option
-                  value={{choice.value}}
-                  selected={{eq filters.state choice.value}}
-                >{{choice.label}}</option>{{/each}}
-            </select></label>
-          <DButton
-            @type="submit"
-            @icon="magnifying-glass"
-            @label="vsl.search"
-          />
-        </form>
+      {{#each (array this.project) key="id" as |project|}}
+        <VslAiBatch
+          @project={{project}}
+          @initial={{@data.ai_batch}}
+          @canEdit={{@data.can_edit}}
+          @enabled={{@data.ai_enabled}}
+          @refresh={{this.refresh}}
+        />
       {{/each}}
+      <VslFilters
+        @filters={{@data.filters}}
+        @workspace={{true}}
+        @apply={{this.search}}
+      />
       <div class="vsl-entry-list">
         {{#each @data.items key="id" as |entry|}}
           <VslEntry

@@ -3,14 +3,22 @@ import { LinkTo } from "@ember/routing";
 import DModal from "discourse/ui-kit/d-modal";
 import { i18n } from "discourse-i18n";
 import { displayDate } from "../../lib/vsl-format";
+import VslModCover from "../vsl-mod-cover";
+import VslModLink from "../vsl-mod-link";
 import VslProgress from "../vsl-progress";
 
 export default <template>
   <DModal @title={{@model.name}} @closeModal={{@closeModal}}>
     <:body>
       <div class="vsl-details">
-        {{#if @model.metadata.description}}<p
-          >{{@model.metadata.description}}</p>{{/if}}
+        <div class="vsl-details-heading">
+          <VslModCover @project={{@model}} />
+          <div>
+            {{#if @model.metadata.description}}<p
+              >{{@model.metadata.description}}</p>{{/if}}
+            <VslModLink @project={{@model}} />
+          </div>
+        </div>
         <VslProgress @project={{@model}} />
         <dl>
           <dt>{{i18n "vsl.mod_id"}}</dt><dd><code>{{@model.mod_id}}</code></dd>
@@ -36,11 +44,6 @@ export default <template>
               @model.updated_at
             }}</dd>
         </dl>
-        {{#if @model.metadata.official_url}}<a
-            href={{@model.metadata.official_url}}
-            target="_blank"
-            rel="noopener noreferrer"
-          >{{i18n "vsl.official"}}</a>{{/if}}
       </div>
     </:body>
     <:footer>

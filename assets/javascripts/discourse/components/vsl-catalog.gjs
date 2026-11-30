@@ -1,17 +1,19 @@
 import Component from "@glimmer/component";
-import { array, fn } from "@ember/helper";
-import { on } from "@ember/modifier";
+import { fn } from "@ember/helper";
 import { action } from "@ember/object";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 import DSegmentedControl from "discourse/components/d-segmented-control";
-import { eq } from "discourse/truth-helpers";
 import DButton from "discourse/ui-kit/d-button";
+import dAvatar from "discourse/ui-kit/helpers/d-avatar";
 import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
-import { displayDate, options } from "../lib/vsl-format";
+import { options } from "../lib/vsl-format";
 import VslCreateProject from "./modal/vsl-create-project";
 import VslProjectInfo from "./modal/vsl-project-info";
+import VslFilters from "./vsl-filters";
+import VslModCover from "./vsl-mod-cover";
+import VslModLink from "./vsl-mod-link";
 import VslPagination from "./vsl-pagination";
 import VslProgress from "./vsl-progress";
 
@@ -32,16 +34,6 @@ export default class VslCatalog extends Component {
     return options("completed", "active", "contributors");
   }
 
-  get progressOptions() {
-    return options("zero", "low", "high", "full");
-  }
-
-  get sortOptions() {
-    return this.people
-      ? options("contributions", "updated", "name")
-      : options("updated", "progress", "name");
-  }
-
   get createDisabled() {
     return this.currentUser && !this.args.data.can_create;
   }
@@ -53,23 +45,25 @@ export default class VslCatalog extends Component {
   }
 
   @action
-  search(event) {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
-    if (data.progress) {
-      data.tab = data.progress === "full" ? "completed" : "active";
-    }
-    return this.go({ ...data, page: 1 });
+  search({ q, progress, contributor, sort }) {
+    const tab = progress
+      ? progress === "full"
+        ? "completed"
+        : "active"
+      : this.filters.tab;
+    return this.go({
+      tab,
+      q: q || "",
+      contributor: contributor || "",
+      sort,
+      progress: progress || "",
+      page: 1,
+    });
   }
 
   @action
   changeTab(tab) {
     return this.go({ tab, sort: "", progress: "", page: 1 });
-  }
-
-  @action
-  reset() {
-    return this.go({ q: "", contributor: "", progress: "", sort: "", page: 1 });
   }
 
   @action
@@ -97,55 +91,11 @@ export default class VslCatalog extends Component {
   <template>
     <section class="vsl-page vsl-catalog">
       <h1>{{i18n "vsl.title"}}</h1>
-      {{#each (array this.filters) key="@identity" as |filters|}}
-        <form
-          class="vsl-filters"
-          {{on "submit" this.search}}
-          {{on "reset" this.reset}}
-        >
-          <label class="vsl-search"><span>{{i18n "vsl.mod_search"}}</span>
-            <input
-              type="search"
-              name="q"
-              value={{filters.q}}
-              placeholder={{i18n "vsl.mod_search_hint"}}
-              maxlength="200"
-            />
-          </label>
-          {{#unless this.people}}
-            <label><span>{{i18n "vsl.progress"}}</span><select name="progress">
-                <option value="">{{i18n "vsl.any_progress"}}</option>
-                {{#each this.progressOptions as |choice|}}<option
-                    value={{choice.value}}
-                    selected={{eq filters.progress choice.value}}
-                  >{{choice.label}}</option>{{/each}}
-              </select></label>
-          {{/unless}}
-          <label><span>{{i18n "vsl.contributor"}}</span>
-            <input
-              type="search"
-              name="contributor"
-              value={{filters.contributor}}
-              maxlength="200"
-              placeholder={{i18n "vsl.username"}}
-            />
-          </label>
-          <label><span>{{i18n "vsl.sort"}}</span><select name="sort">
-              {{#each this.sortOptions as |choice|}}<option
-                  value={{choice.value}}
-                  selected={{eq filters.sort choice.value}}
-                >{{choice.label}}</option>{{/each}}
-            </select></label>
-          <div class="vsl-actions">
-            <DButton
-              @type="submit"
-              @label="vsl.search"
-              @icon="magnifying-glass"
-            />
-            <DButton @type="reset" @title="vsl.reset" @icon="rotate-left" />
-          </div>
-        </form>
-      {{/each}}
+      <VslFilters
+        @filters={{this.filters}}
+        @people={{this.people}}
+        @apply={{this.search}}
+      />
       <div class="vsl-toolbar">
         <DSegmentedControl
           @name="vsl-view"
@@ -164,46 +114,49 @@ export default class VslCatalog extends Component {
         />
       </div>
       {{#if this.people}}
-        <div class="vsl-people">
-          {{#each @data.items key="username" as |person|}}
-            <div class="vsl-person">
-              <LinkTo
-                @route="user.summary"
-                @model={{person.username}}
-              >{{person.username}}</LinkTo>
-              <span>{{i18n "vsl.edits_count" count=person.edits}}
-                ·
-                {{i18n "vsl.project_count" count=person.mods}}</span>
-              <time datetime={{person.last_edit}}>{{displayDate
-                  person.last_edit
-                }}</time>
-            </div>
-          {{else}}<p class="vsl-empty">{{i18n "vsl.no_people"}}</p>{{/each}}
-        </div>
+        {{#if @data.items.length}}
+          <ul class="vsl-people" aria-label={{i18n "vsl.contributors"}}>
+            {{#each @data.items key="username" as |person|}}
+              <li><LinkTo
+                  @route="user.summary"
+                  @model={{person.username}}
+                  title={{person.username}}
+                  aria-label={{person.username}}
+                >
+                  {{dAvatar person imageSize="large"}}
+                </LinkTo></li>
+            {{/each}}
+          </ul>
+        {{else}}<p class="vsl-empty">{{i18n "vsl.no_people"}}</p>{{/if}}
       {{else}}
         <div class="vsl-list">
           {{#each @data.items key="id" as |project|}}
             <article class="vsl-mod-row">
-              {{#if project.metadata.logo}}<img
-                  class="vsl-cover"
-                  src={{project.metadata.logo}}
-                  loading="lazy"
-                  alt=""
-                />
-              {{else}}<span class="vsl-cover vsl-fallback">{{dIcon
-                    "cubes"
-                  }}</span>{{/if}}
+              <VslModCover @project={{project}} />
               <div class="vsl-mod-info">
-                <LinkTo
-                  @route="l10n-project"
-                  @model={{project.id}}
-                >{{project.name}}</LinkTo>
-                <div class="vsl-meta"><code>{{project.mod_id}}</code>
-                  {{#if project.metadata.author}}<span
-                    >{{project.metadata.author}}</span>{{/if}}
+                <h2>
+                  {{#if project.metadata.official_url}}
+                    <a
+                      href={{project.metadata.official_url}}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{project.name}}</a>
+                  {{else}}{{project.name}}{{/if}}
+                </h2>
+                <div class="vsl-meta">
+                  <code>{{project.mod_id}}</code>
+                  <span>{{i18n
+                      "vsl.by_author"
+                      author=(if
+                        project.metadata.author
+                        project.metadata.author
+                        (i18n "vsl.unknown_author")
+                      )
+                    }}</span>
                   {{#if project.metadata.release}}<span
                     >{{project.metadata.release}}</span>{{/if}}
                 </div>
+                <VslModLink @project={{project}} />
               </div>
               <div class="vsl-mod-progress"><VslProgress @project={{project}} />
                 <small>{{i18n

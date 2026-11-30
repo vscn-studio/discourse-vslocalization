@@ -68,6 +68,7 @@ RSpec.describe "Vintage Story localization" do
         }
     expect(response.parsed_body.fetch("items").first).to include(
       "username" => user.username,
+      "avatar_template" => user.avatar_template,
       "edits" => 4,
       "mods" => 1
     )
@@ -89,6 +90,7 @@ RSpec.describe "Vintage Story localization" do
       [:put, "#{path}/1"],
       [:post, "#{path}/1/restore"],
       [:post, "#{path}/1/suggest"],
+      [:post, "/l10n/#{project.id}/ai-batch"],
       [:post, "/l10n/#{project.id}/import"],
       [:delete, "/l10n/#{project.id}"]
     ].each do |method, url|
@@ -97,8 +99,106 @@ RSpec.describe "Vintage Story localization" do
     end
   end
 
+  it "runs one project-wide AI batch, protects concurrent edits and can retry failed keys" do
+    sign_in(user)
+    project = projects.create!(mod_id: "example", source_language: "en", target_language: "zh-cn")
+    editor = DiscourseVsLocalization::Editor.new(project, user)
+    entries = 27.times.map { |i| editor.create!(key: "key-#{i}", source: "Text #{i}", target: "") }
+    kept = editor.create!(key: "existing", source: "Keep", target: "已有草稿")
+    confirmed = editor.create!(key: "done", source: "Done", target: "已完成")
+    editor.change!(confirmed.id, version: 1, source: "Done", target: "已完成", confirm: true)
+    url = "/l10n/#{project.id}/ai-batch"
+    ai = DiscourseVsLocalization::AiSuggestion
+    allow(ai).to receive(:enabled?).and_return(false)
+    post "#{url}.json"
+    expect(response).to have_http_status(:service_unavailable)
+    allow(ai).to receive(:enabled?).and_return(true)
+    queue = []
+    allow(Jobs).to receive(:enqueue).with(:vsl_translate_entry, any_args) { |_, args|
+      queue << args
+    }
+    post "#{url}.json"
+    expect(response).to have_http_status(:accepted)
+    batch = response.parsed_body.fetch("batch")
+    expect(batch).to include("total" => 27, "state" => "running")
+    post "#{url}.json"
+    expect(response.parsed_body.fetch("batch")).to eq(batch)
+    expect(queue.length).to eq(1)
+    queue.clear
+    DiscourseVsLocalization::AiBatch.find(batch["id"]).update_column(:updated_at, 20.minutes.ago)
+    Jobs::VslResumeAiBatches.new.execute({})
+    expect(queue.length).to eq(1)
+    allow(ai).to receive(:generate) do |_project, entry, *_|
+      if entry.id == entries.first.id
+        editor.change!(entry.id, version: entry.version, source: entry.source, target: "人工译文")
+      end
+      raise ai::Unavailable if entry.id == entries.last.id
+      "译文 #{entry.id}"
+    end
+    worker = Jobs::VslTranslateEntry.new
+    first = queue.shift
+    worker.execute(first)
+    worker.execute(first)
+    get "#{url}.json"
+    expect(response.parsed_body.fetch("batch")).to include("skipped" => 1, "translated" => 0)
+    worker.execute(queue.shift) until queue.empty?
+    get "/l10n/#{project.id}/entries.json"
+    expect(response.parsed_body.fetch("ai_batch")).to include(
+      "state" => "completed",
+      "translated" => 25,
+      "skipped" => 1,
+      "failed" => 1
+    )
+    expect(entries.first.reload.target).to eq("人工译文")
+    expect(entries[1].reload.confirmed).to be(false)
+    expect(entries[1].revisions.order(:version).last).to have_attributes(
+      action: "ai",
+      user_id: user.id
+    )
+    expect(kept.reload.target).to eq("已有草稿")
+    expect(confirmed.reload.confirmed).to be(true)
+    post "#{url}.json"
+    expect(response.parsed_body.dig("batch", "total")).to eq(1)
+    allow(ai).to receive(:generate).and_return("重试成功")
+    worker.execute(queue.shift)
+    expect(entries.last.reload.target).to eq("重试成功")
+    expect(project.reload.translated_count).to eq(29)
+    post "#{url}.json"
+    expect(response.parsed_body.fetch("batch")).to include("total" => 0, "state" => "completed")
+    expect(queue).to be_empty
+  end
+
   def upload(name, bytes, type = "application/json")
     Rack::Test::UploadedFile.new(StringIO.new(bytes), type, true, original_filename: name)
+  end
+
+  it "stops an in-flight batch if AI is disabled before a suggestion is saved" do
+    sign_in(user)
+    project = projects.create!(mod_id: "example", source_language: "en", target_language: "zh-cn")
+    entry =
+      DiscourseVsLocalization::Editor.new(project, user).create!(
+        key: "lamp",
+        source: "Lamp",
+        target: ""
+      )
+    ai = DiscourseVsLocalization::AiSuggestion
+    allow(ai).to receive(:enabled?).and_return(true)
+    allow(Jobs).to receive(:enqueue).with(:vsl_translate_entry, any_args)
+    post "/l10n/#{project.id}/ai-batch.json"
+    batch_id = response.parsed_body.dig("batch", "id")
+    allow(ai).to receive(:generate) do
+      allow(ai).to receive(:enabled?).and_return(false)
+      "灯"
+    end
+    Jobs::VslTranslateEntry.new.execute(batch_id: batch_id, entry_id: entry.id)
+    get "/l10n/#{project.id}/ai-batch.json"
+    expect(response.parsed_body.fetch("batch")).to include("state" => "stopped", "translated" => 0)
+    expect(entry.reload.target).to be_empty
+    expect(entry.revisions.count).to eq(1)
+    expect { project.destroy! }.to change(DiscourseVsLocalization::AiBatch, :count).by(-1)
+    expect {
+      Jobs::VslTranslateEntry.new.execute(batch_id: batch_id, entry_id: entry.id)
+    }.not_to raise_error
   end
 
   it "imports multipart files on creation and later, including projects left pending by older versions" do

@@ -4,7 +4,7 @@ en:
     vslocalization_enabled: "Enable Vintage Story localization at /l10n."
     vslocalization_source_language: "Source language for new projects. Use a game language file code such as en."
     vslocalization_target_language: "Target language for new projects. Use a game language file code such as zh-cn."
-    vslocalization_ai_enabled: "Enable AI translation and proofreading with the default Discourse AI language model."
+    vslocalization_ai_enabled: "Use the default Discourse AI model for individual suggestions, proofreading and bulk translation of untranslated entries."
     vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
     vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
   vsl:

@@ -4,7 +4,7 @@ zh_CN:
     vslocalization_enabled: "启用复古物语本地化协作页面 /l10n。"
     vslocalization_source_language: "新项目的来源语言，使用游戏语言文件名中的代码，如 en。"
     vslocalization_target_language: "新项目的目标语言，使用游戏语言文件名中的代码，如 zh-cn。"
-    vslocalization_ai_enabled: "启用逐键 AI 翻译和校对，使用 Discourse AI 的默认语言模型。"
+    vslocalization_ai_enabled: "使用 Discourse AI 默认模型逐键翻译、校对或批量翻译整个项目中的未译词条。"
     vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
     vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
   vsl:

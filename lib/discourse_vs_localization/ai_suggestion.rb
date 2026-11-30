@@ -43,7 +43,7 @@ module ::DiscourseVsLocalization
           user: user,
           feature_name: "vs_localization"
         )
-      unless result.is_a?(String) && result.present? && result.length <= Entry::MAX_TEXT
+      unless result.is_a?(String) && result.present? && result.length <= Entry::MAX_TEXT && !result.include?("\0")
         raise Unavailable
       end
       result
