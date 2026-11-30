@@ -18,6 +18,7 @@ register_asset "stylesheets/vslocalization.scss"
   clock-rotate-left
   wand-magic-sparkles
   gear
+  stop
   cloud-arrow-up
   floppy-disk
   check

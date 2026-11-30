@@ -120,6 +120,7 @@ export default class VslFilters extends Component {
         <div class="vsl-filter-actions">
           <form.Submit @label="vsl.search" />
           <DButton
+            class="btn-default"
             @icon="rotate-left"
             @title="vsl.reset"
             @action={{fn this.reset form.setProperties}}

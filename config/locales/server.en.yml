@@ -5,6 +5,8 @@ en:
     vslocalization_source_language: "Source language for new projects. Use a game language file code such as en."
     vslocalization_target_language: "Target language for new projects. Use a game language file code such as zh-cn."
     vslocalization_ai_enabled: "Allow contributors to use community or personal AI for suggestions, proofreading and bulk translation."
+    vslocalization_community_ai_suggestions_enabled: "Allow individual suggestions and proofreading to use the community’s default Discourse AI model."
+    vslocalization_community_ai_bulk_enabled: "Allow bulk translation to use the community’s default Discourse AI model."
     vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
     vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
   vsl:
@@ -25,6 +27,9 @@ en:
     ai_model_required: "Enter the model ID supplied by the provider."
     ai_endpoint_invalid: "Enter an HTTPS API URL. Paths are allowed. Remove any user information, query or fragment."
     ai_errors:
+      community_suggestions_disabled: "Community AI is disabled for individual suggestions. Select Personal AI in AI settings."
+      community_bulk_disabled: "Community AI is disabled for bulk translation. Select Personal AI in AI settings."
+      community_disabled: "Community AI translation is disabled."
       unavailable: "AI is unavailable. Check the site setting, editing access and the selected AI model."
       credentials: "The key is invalid or lacks access to this model. Check the key and model ID in AI settings."
       rate_limit: "The AI provider reported a rate or quota limit. Check your quota and retry."

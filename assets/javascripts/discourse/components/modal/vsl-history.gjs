@@ -74,6 +74,7 @@ export default class VslHistory extends Component {
               class="vsl-error"
               role="alert"
             >{{this.error}}</p><DButton
+              class="btn-default"
               @label="vsl.reload"
               @action={{this.loadFirst}}
             />{{/if}}
@@ -111,6 +112,7 @@ export default class VslHistory extends Component {
                     (eq this.data.entry.version rev.version)
                   }}
                     <DButton
+                      class="btn-default"
                       @icon="rotate-left"
                       @label="vsl.restore"
                       @action={{fn this.restore rev.version}}

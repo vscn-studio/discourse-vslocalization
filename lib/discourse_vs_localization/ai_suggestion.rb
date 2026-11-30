@@ -22,13 +22,24 @@ module ::DiscourseVsLocalization
       )
     end
 
-    def self.enabled?(user, preference: nil)
-      return false unless SiteSetting.vslocalization_ai_enabled && user
+    def self.unavailable_reason(user, usage: :suggestion, preference: nil)
+      return "unavailable" unless SiteSetting.vslocalization_ai_enabled && user
       preference ||= AiPreference.for_user(user)
-      preference.personal? ? preference.encrypted_key.present? : community_enabled?
+      return preference.encrypted_key.present? ? nil : "credentials" if preference.personal?
+      single = SiteSetting.vslocalization_community_ai_suggestions_enabled
+      bulk = SiteSetting.vslocalization_community_ai_bulk_enabled
+      case usage
+      when :suggestion
+        return "community_suggestions_disabled" unless single
+      when :batch
+        return "community_bulk_disabled" unless bulk
+      when :test
+        return "community_disabled" unless single || bulk
+      end
+      "unavailable" unless community_enabled?
     end
 
-    def self.generate(project, entry, source, target, user)
+    def self.generate(project, entry, source, target, user, usage: :suggestion)
       preference = AiPreference.for_user(user)
       system = <<~PROMPT
         Translate or proofread the supplied Vintage Story language entry from #{project.source_language} to #{project.target_language}.
@@ -47,15 +58,16 @@ module ::DiscourseVsLocalization
         end
       end
       content = { mod: project.mod_id, key: entry.key, source: source, current_translation: target }
-      complete(user, preference, system, content.to_json)
+      complete(user, preference, system, content.to_json, usage)
     end
 
     def self.test!(user, preference)
-      complete(user, preference, "Reply with OK.", "Connection test")
+      complete(user, preference, "Reply with OK.", "Connection test", :test)
     end
 
-    def self.complete(user, preference, system, content)
-      raise Unavailable, "unavailable" unless enabled?(user, preference: preference)
+    def self.complete(user, preference, system, content, usage)
+      reason = unavailable_reason(user, usage: usage, preference: preference)
+      raise Unavailable, reason if reason
       result =
         Timeout.timeout(REQUEST_TIMEOUT) do
           if preference.personal?

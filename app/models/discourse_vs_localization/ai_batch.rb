@@ -36,8 +36,20 @@ module ::DiscourseVsLocalization
       slice(:id, :state, :total, :translated, :skipped, :failed).merge(
         phase: state == "running" ? (claimed? ? "translating" : "queued") : state,
         can_recover: recoverable? && Project.editable_by?(viewer) && viewer.id == user_id,
+        can_stop: state == "running" && stoppable_by?(viewer),
         error: last_error && I18n.t("vsl.ai_errors.#{last_error}")
       )
+    end
+
+    def stop!(viewer)
+      raise Discourse::InvalidAccess unless stoppable_by?(viewer)
+      project.with_lock do
+        lock!
+        if state == "running"
+          update!(state: "cancelled", claim_token: nil, claim_until: nil, last_error: nil)
+          pending_entries.update_all(ai_batch_id: nil)
+        end
+      end
     end
 
     def enqueue_next
@@ -80,9 +92,10 @@ module ::DiscourseVsLocalization
       suggestion = nil
       error_code = nil
       begin
-        raise AiSuggestion::Unavailable, "unavailable" unless available?
+        reason = unavailable_reason
+        raise AiSuggestion::Unavailable, reason if reason
         if entry.source.present? && entry.target.blank? && !entry.confirmed?
-          suggestion = AiSuggestion.generate(project, entry, entry.source, entry.target, user)
+          suggestion = AiSuggestion.generate(project, entry, entry.source, entry.target, user, usage: :batch)
         end
       rescue AiSuggestion::Unavailable => error
         error_code = error.code
@@ -104,8 +117,9 @@ module ::DiscourseVsLocalization
         lock!
         next unless state == "running" && claim_token == token && claimed?
         self.claim_token = self.claim_until = nil
-        if !available? || error_code == "unavailable"
-          update!(state: "stopped", last_error: "unavailable")
+        reason = unavailable_reason
+        if reason || error_code == "unavailable"
+          update!(state: "stopped", last_error: reason || error_code)
           next false
         end
         current = pending_entries.find(entry.id)
@@ -156,10 +170,14 @@ module ::DiscourseVsLocalization
       state == "running" && !claim_until&.future? && updated_at <= QUEUE_GRACE.ago
     end
 
-    def available?
+    def stoppable_by?(viewer)
+      Project.editable_by?(viewer) && (viewer.id == user_id || viewer.admin?)
+    end
+
+    def unavailable_reason
       owner = User.find_by(id: user_id)
-      SiteSetting.vslocalization_enabled && Project.editable_by?(owner) &&
-        AiSuggestion.enabled?(owner)
+      return "unavailable" unless SiteSetting.vslocalization_enabled && Project.editable_by?(owner)
+      AiSuggestion.unavailable_reason(owner, usage: :batch)
     end
   end
 end

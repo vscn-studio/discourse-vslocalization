@@ -24,14 +24,18 @@ export default class VslPagination extends Component {
     {{#if this.hasMore}}
       <nav class="vsl-pages" aria-label={{i18n "vsl.pagination"}}>
         <DButton
+          class="btn-default"
           @icon="chevron-left"
+          @ariaLabel="vsl.previous"
           @title="vsl.previous"
           @disabled={{unless this.previous true}}
           @action={{fn @change this.previous}}
         />
         <span>{{@data.page}} / {{@data.pages}}</span>
         <DButton
+          class="btn-default"
           @icon="chevron-right"
+          @ariaLabel="vsl.next"
           @title="vsl.next"
           @disabled={{this.last}}
           @action={{fn @change this.next}}

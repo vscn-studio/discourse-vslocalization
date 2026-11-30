@@ -13,6 +13,8 @@ module ::DiscourseVsLocalization
       render json: {
                preference: AiPreference.for_user(current_user).payload,
                community_available: AiSuggestion.community_enabled?,
+               community_suggestions: SiteSetting.vslocalization_community_ai_suggestions_enabled,
+               community_bulk: SiteSetting.vslocalization_community_ai_bulk_enabled,
                site_enabled: SiteSetting.vslocalization_ai_enabled
              }
     end

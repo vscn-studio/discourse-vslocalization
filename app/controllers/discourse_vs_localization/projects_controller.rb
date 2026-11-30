@@ -3,7 +3,7 @@
 module ::DiscourseVsLocalization
   class ProjectsController < BaseController
     skip_before_action :check_xhr, only: :page
-    before_action :ensure_editor, only: %i[create import destroy start_ai_batch recover_ai_batch]
+    before_action :ensure_editor, only: %i[create import destroy start_ai_batch recover_ai_batch stop_ai_batch]
     rescue_from ModArchive::Invalid do |error|
       render json: { errors: [error.message] }, status: :unprocessable_entity
     end
@@ -53,6 +53,9 @@ module ::DiscourseVsLocalization
     end
 
     def workspace
+      preference = AiPreference.for_user(current_user) if current_user
+      single_error = AiSuggestion.unavailable_reason(current_user, preference: preference)
+      bulk_error = AiSuggestion.unavailable_reason(current_user, usage: :batch, preference: preference)
       entries = project.entries.order(:key)
       if params[:q].present?
         entries =
@@ -77,7 +80,10 @@ module ::DiscourseVsLocalization
                  project: project.summary,
                  can_edit: Project.editable_by?(current_user),
                  can_delete: Project.deletable_by?(current_user),
-                 ai_enabled: AiSuggestion.enabled?(current_user),
+                 ai_enabled: single_error.nil?,
+                 ai_disabled_reason: single_error && I18n.t("vsl.ai_errors.#{single_error}"),
+                 ai_batch_enabled: bulk_error.nil?,
+                 ai_batch_disabled_reason: bulk_error && I18n.t("vsl.ai_errors.#{bulk_error}"),
                  ai_batch: AiBatch.find_by(project_id: project.id)&.payload(current_user)
                )
     end
@@ -87,7 +93,8 @@ module ::DiscourseVsLocalization
     end
 
     def start_ai_batch
-      raise AiSuggestion::Unavailable, "unavailable" unless AiSuggestion.enabled?(current_user)
+      reason = AiSuggestion.unavailable_reason(current_user, usage: :batch)
+      raise AiSuggestion::Unavailable, reason if reason
       RateLimiter.new(current_user, "vsl-start-ai-batch", 10, 1.minute).performed!
       render json: { batch: AiBatch.start!(project, current_user).payload(current_user) }, status: :accepted
     end
@@ -97,6 +104,12 @@ module ::DiscourseVsLocalization
       raise Discourse::InvalidAccess unless batch.user_id == current_user.id
       batch.recover!
       render json: { batch: batch.reload.payload(current_user) }, status: :accepted
+    end
+
+    def stop_ai_batch
+      batch = AiBatch.find_by!(project_id: project.id, id: params.require(:batch_id))
+      batch.stop!(current_user)
+      render json: { batch: batch.payload(current_user) }
     end
 
     def import

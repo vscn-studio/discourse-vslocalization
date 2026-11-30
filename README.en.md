@@ -64,7 +64,9 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to delete entire projects                       |
 | `vslocalization_source_language`               | `en`     | Source language for new projects                               |
 | `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
-| `vslocalization_ai_enabled`                    | `false`  | Enable individual AI suggestions and bulk translation     |
+| `vslocalization_ai_enabled`                    | `true`   | Master switch for community and personal AI |
+| `vslocalization_community_ai_suggestions_enabled` | `true` | Allow the community model for individual suggestions and proofreading |
+| `vslocalization_community_ai_bulk_enabled` | `false` | Allow the community model for bulk translation |
 | `vslocalization_ai_prompt`                     | Empty    | Additional style and proofreading instructions                 |
 | `vslocalization_ai_glossary`                   | Empty    | Preferred terminology, one pair per line, such as `ingot = 锭` |
 
@@ -73,6 +75,8 @@ Enable `vslocalization_ai_enabled` to allow AI translation. Players default to *
 Personal keys are encrypted on the server. Leave the key blank to reuse it, or enter it again when changing the URL or protocol. The selected model receives the language pair, mod ID, key, source text, current translation, site instructions and glossary. Personal mode also accepts additional instructions and terminology. **Suggest or proofread with AI** places the result in the editor for review.
 
 **AI translate all** processes untranslated entries with source text, using the initiating player's current configuration for each key. It saves drafts under that player's name and skips entries edited in the meantime. The progress bar shows whether a key is waiting for a worker or waiting for the AI to reply. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
+
+By default the community model is available for individual suggestions and proofreading. Personal AI supports both individual and bulk translation. The player who started the batch or a site admin can select **Stop bulk translation**. Saved drafts and revisions are kept, and a reply that arrives after the stop is discarded. Select **Continue with untranslated entries** to process the remaining keys.
 
 The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
 

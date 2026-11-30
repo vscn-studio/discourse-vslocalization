@@ -64,7 +64,9 @@ RAILS_ENV=development bundle exec rake db:migrate
 | `vslocalization_delete_project_allowed_groups` | `admins` | 可删除整个项目的群组                  |
 | `vslocalization_source_language`               | `en`     | 新项目的来源语言                      |
 | `vslocalization_target_language`               | `zh-cn`  | 新项目的目标语言                      |
-| `vslocalization_ai_enabled`                    | `false`  | 启用逐键校对和批量 AI 翻译                |
+| `vslocalization_ai_enabled`                    | `true`   | 社区 AI 和个人 AI 的总开关 |
+| `vslocalization_community_ai_suggestions_enabled` | `true` | 允许「AI 翻译与校对」使用社区模型 |
+| `vslocalization_community_ai_bulk_enabled` | `false` | 允许「一键全部 AI 翻译」使用社区模型 |
 | `vslocalization_ai_prompt`                     | 空       | 补充译文风格和校对要求                |
 | `vslocalization_ai_glossary`                   | 空       | 术语对照，每行一组，例如 `ingot = 锭` |
 
@@ -73,6 +75,8 @@ RAILS_ENV=development bundle exec rake db:migrate
 个人密钥在服务端加密保存。编辑已保存的配置时，密钥留空即可沿用，更换地址或协议后需重新输入。所选模型会收到语言对、模组 ID、语言键、原文、当前译文和站点的提示词及术语表。个人模式可以补充自己的提示词和术语。「AI 翻译与校对」将建议填入编辑框，由玩家检查后保存或确认。
 
 「一键全部 AI 翻译」处理整个项目中有原文且译文为空的键，每个词条使用发起者当前的配置。结果以发起者名义保存为待确认草稿并写入修订历史，期间经人工修改的键会跳过。进度条区分「等待领取词条」和「等待 AI 返回译文」。后台迟迟未领取时，发起者打开协作页即可自动接续原任务。遇到密钥、额度、网络或服务故障时，页面显示原因，修正后点击「重试未译词条」继续。
+
+社区模型默认仅用于逐条翻译与校对。个人 AI 可以用于逐条和批量翻译。批量任务的发起者或站点管理员可以点击「停止批量翻译」。已保存的草稿和修订历史会保留，正在请求的译文即使随后返回也会丢弃。点击「继续翻译未译词条」可处理剩余词条。
 
 工作区顶部的「推送」按钮为 GitHub Pull Request 预留，当前处于禁用状态。
 

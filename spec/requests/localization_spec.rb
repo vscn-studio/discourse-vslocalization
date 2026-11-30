@@ -91,6 +91,7 @@ RSpec.describe "Vintage Story localization" do
       [:post, "#{path}/1/restore"],
       [:post, "#{path}/1/suggest"],
       [:post, "/l10n/#{project.id}/ai-batch"],
+      [:post, "/l10n/#{project.id}/ai-batch/stop"],
       [:post, "/l10n/#{project.id}/import"],
       [:delete, "/l10n/#{project.id}"]
     ].each do |method, url|
@@ -109,10 +110,12 @@ RSpec.describe "Vintage Story localization" do
     editor.change!(confirmed.id, version: 1, source: "Done", target: "已完成", confirm: true)
     url = "/l10n/#{project.id}/ai-batch"
     ai = DiscourseVsLocalization::AiSuggestion
-    allow(ai).to receive(:enabled?).and_return(false)
+    allow(ai).to receive(:community_enabled?).and_return(true)
+    SiteSetting.vslocalization_ai_enabled = true
+    SiteSetting.vslocalization_community_ai_bulk_enabled = false
     post "#{url}.json"
     expect(response).to have_http_status(:service_unavailable)
-    allow(ai).to receive(:enabled?).and_return(true)
+    SiteSetting.vslocalization_community_ai_bulk_enabled = true
     queue = []
     allow(Jobs).to receive(:enqueue).with(:vsl_translate_entry, any_args) { |_, args|
       queue << args
@@ -182,17 +185,21 @@ RSpec.describe "Vintage Story localization" do
         target: ""
       )
     ai = DiscourseVsLocalization::AiSuggestion
-    allow(ai).to receive(:enabled?).and_return(true)
+    SiteSetting.vslocalization_ai_enabled = true
+    SiteSetting.vslocalization_community_ai_bulk_enabled = true
+    allow(ai).to receive(:community_enabled?).and_return(true)
     allow(Jobs).to receive(:enqueue).with(:vsl_translate_entry, any_args)
     post "/l10n/#{project.id}/ai-batch.json"
     batch_id = response.parsed_body.dig("batch", "id")
     allow(ai).to receive(:generate) do
-      allow(ai).to receive(:enabled?).and_return(false)
+      SiteSetting.vslocalization_community_ai_bulk_enabled = false
       "灯"
     end
     Jobs::VslTranslateEntry.new.execute(batch_id: batch_id, entry_id: entry.id)
     get "/l10n/#{project.id}/ai-batch.json"
-    expect(response.parsed_body.fetch("batch")).to include("state" => "stopped", "translated" => 0)
+    expect(response.parsed_body.fetch("batch")).to include(
+      "state" => "stopped", "translated" => 0, "error" => I18n.t("vsl.ai_errors.community_bulk_disabled")
+    )
     expect(entry.reload.target).to be_empty
     expect(entry.revisions.count).to eq(1)
     expect { project.destroy! }.to change(DiscourseVsLocalization::AiBatch, :count).by(-1)

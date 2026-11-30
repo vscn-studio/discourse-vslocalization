@@ -136,7 +136,8 @@ RSpec.describe "Localization AI settings and recovery" do
       1235.times.map { |i| { key: "demo:key-#{i}", source: "Text", target: "" } }
     )
     project.update!(total_count: 1235)
-    allow(ai).to receive(:enabled?).and_return(true)
+    SiteSetting.vslocalization_community_ai_bulk_enabled = true
+    allow(ai).to receive(:community_enabled?).and_return(true)
     post "#{batch_url}.json"
     batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
     batch.update_column(:updated_at, 1.hour.ago)
@@ -177,7 +178,8 @@ RSpec.describe "Localization AI settings and recovery" do
   it "discards a late result after an expired claim has been taken over" do
     sign_in(owner)
     entry
-    allow(ai).to receive(:enabled?).and_return(true)
+    SiteSetting.vslocalization_community_ai_bulk_enabled = true
+    allow(ai).to receive(:community_enabled?).and_return(true)
     post "#{batch_url}.json"
     batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
     job = jobs.shift
@@ -222,5 +224,89 @@ RSpec.describe "Localization AI settings and recovery" do
       "state" => "completed",
       "translated" => 2
     )
+  end
+
+  it "applies separate community defaults and overrides at the workspace, provider and batch endpoints" do
+    sign_in(owner)
+    allow(ai).to receive(:community_enabled?).and_return(true)
+    url = "/l10n/#{project.id}/entries"
+    get "#{url}.json"
+    expect(response.parsed_body).to include("ai_enabled" => true, "ai_batch_enabled" => false)
+    post "#{batch_url}.json"
+    expect(response).to have_http_status(:service_unavailable)
+    expect(jobs).to be_empty
+
+    SiteSetting.vslocalization_community_ai_suggestions_enabled = false
+    post "#{settings_url}/test.json", params: { preference: { mode: "community" } }
+    expect(response).to have_http_status(:service_unavailable)
+    SiteSetting.vslocalization_community_ai_bulk_enabled = true
+    get "#{url}.json"
+    expect(response.parsed_body).to include("ai_enabled" => false, "ai_batch_enabled" => true)
+    post "#{url}/#{entry.id}/suggest.json", params: { source: "Lamp", target: "", usage: "batch" }
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body["errors"]).to eq([I18n.t("vsl.ai_errors.community_suggestions_disabled")])
+    post "#{batch_url}.json"
+    expect(response).to have_http_status(:accepted)
+    expect(ai).to receive(:generate).with(project, entry, "Lamp", "", owner, usage: :batch).and_return("灯")
+    Jobs::VslTranslateEntry.new.execute(jobs.shift)
+    expect(entry.reload.target).to eq("灯")
+
+    SiteSetting.vslocalization_community_ai_bulk_enabled = false
+    put "#{settings_url}.json", params: { preference: personal }
+    get "#{url}.json"
+    expect(response.parsed_body).to include("ai_enabled" => true, "ai_batch_enabled" => true)
+    SiteSetting.vslocalization_ai_enabled = false
+    get "#{url}.json"
+    expect(response.parsed_body).to include("ai_enabled" => false, "ai_batch_enabled" => false)
+  end
+
+  it "keeps saved drafts, drops the in-flight reply and allows only the starter or an admin to stop" do
+    sign_in(owner)
+    put "#{settings_url}.json", params: { preference: personal }
+    entry
+    pending = editor.create!(key: "stone", source: "Stone", target: "")
+    post "#{batch_url}.json"
+    id = response.parsed_body.dig("batch", "id")
+    stop_url = "#{batch_url}/stop.json"
+    admin = Fabricate(:admin)
+    worker = Jobs::VslTranslateEntry.new
+    allow(provider).to receive(:complete).and_return("灯")
+    worker.execute(jobs.shift)
+    sign_in(other)
+    get "#{batch_url}.json"
+    expect(response.parsed_body.dig("batch", "can_stop")).to be(false)
+    post stop_url, params: { batch_id: id }
+    expect(response).to have_http_status(:forbidden)
+    sign_in(owner)
+    expect(provider).to receive(:complete).once do
+      get "#{batch_url}.json"
+      expect(response.parsed_body.fetch("batch")).to include("can_stop" => true, "phase" => "translating")
+      2.times { post stop_url, params: { batch_id: id } }
+      expect(response.parsed_body.fetch("batch")).to include(
+        "state" => "cancelled", "can_stop" => false, "can_recover" => false, "translated" => 1, "failed" => 0
+      )
+      "late reply"
+    end
+    job = jobs.shift
+    worker.execute(job)
+    worker.execute(job)
+    post "#{batch_url}/recover.json", params: { batch_id: id }
+    expect(response.parsed_body.dig("batch", "state")).to eq("cancelled")
+    expect(jobs).to be_empty
+    expect(entry.reload.target).to eq("灯")
+    expect(pending.reload).to have_attributes(target: "", ai_batch_id: nil)
+    expect(pending.revisions.count).to eq(1)
+
+    post "#{batch_url}.json"
+    replacement = response.parsed_body.fetch("batch")
+    expect(replacement).to include("total" => 1, "state" => "running")
+    sign_in(admin)
+    post stop_url, params: { batch_id: id }
+    expect(response).to have_http_status(:not_found)
+    get "#{batch_url}.json"
+    expect(response.parsed_body.fetch("batch")).to include("id" => replacement["id"], "can_stop" => true)
+    post stop_url, params: { batch_id: replacement["id"] }
+    worker.execute(jobs.shift)
+    expect(response.parsed_body.fetch("batch")).to include("state" => "cancelled", "translated" => 0)
   end
 end

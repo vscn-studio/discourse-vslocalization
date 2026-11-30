@@ -37,19 +37,33 @@
     margin: 0;
   }
 
-  textarea {
+  .form-kit__control-textarea {
+    height: auto;
+    min-height: 0;
+    min-width: 0;
     resize: vertical;
   }
 
   input[type="file"]::file-selector-button {
     margin-inline-end: 0.6em;
     padding: 0.4em 0.7em;
-    border: 1px solid var(--primary-low-mid);
+    border: var(--d-button-default-border);
     border-radius: var(--d-button-border-radius);
-    background: var(--primary-very-low);
-    color: var(--primary);
+    background: var(--d-button-default-bg-color);
+    color: var(--d-button-default-text-color);
     font: inherit;
     cursor: pointer;
+  }
+
+  input[type="file"]:enabled:hover::file-selector-button {
+    border: var(--d-button-default-border--hover);
+    background: var(--d-button-default-bg-color--hover);
+    color: var(--d-button-default-text-color--hover);
+  }
+
+  input[type="file"]:focus-visible {
+    outline: 2px solid var(--tertiary);
+    outline-offset: 2px;
   }
 }
 
@@ -137,9 +151,10 @@
   font-size: var(--font-down-1);
   font-variant-numeric: tabular-nums;
 
-  progress {
+  .vsl-progress-bar {
     width: min(100%, 20rem);
-    accent-color: var(--tertiary);
+
+    --vsl-progress-color: var(--tertiary);
   }
 }
 
@@ -260,29 +275,29 @@
   gap: 0.55rem;
   font-size: var(--font-down-1);
   font-variant-numeric: tabular-nums;
+}
 
-  progress {
-    appearance: none;
-    min-width: 2rem;
-    width: 100%;
-    height: 0.45rem;
-    overflow: hidden;
-    border: 0;
-    border-radius: 3px;
+.vsl-progress-bar {
+  appearance: none;
+  min-width: 2rem;
+  width: 100%;
+  height: 0.45rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: var(--primary-low);
+  color: var(--vsl-progress-color, var(--success));
+
+  &::-webkit-progress-bar {
     background: var(--primary-low);
-    color: var(--success);
+  }
 
-    &::-webkit-progress-bar {
-      background: var(--primary-low);
-    }
+  &::-webkit-progress-value {
+    background: var(--vsl-progress-color, var(--success));
+  }
 
-    &::-webkit-progress-value {
-      background: var(--success);
-    }
-
-    &::-moz-progress-bar {
-      background: var(--success);
-    }
+  &::-moz-progress-bar {
+    background: var(--vsl-progress-color, var(--success));
   }
 }
 

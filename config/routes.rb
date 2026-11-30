@@ -13,6 +13,7 @@ DiscourseVsLocalization::Engine.routes.draw do
     get "/ai-batch" => "projects#ai_batch"
     post "/ai-batch" => "projects#start_ai_batch"
     post "/ai-batch/recover" => "projects#recover_ai_batch"
+    post "/ai-batch/stop" => "projects#stop_ai_batch"
     post "/import" => "projects#import"
     delete "/" => "projects#destroy"
     post "/entries" => "entries#create"

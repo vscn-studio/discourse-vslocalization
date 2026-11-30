@@ -61,6 +61,7 @@ export default class VslCreateProject extends Component {
         <form id="vsl-create-form" class="vsl-form" {{on "submit" this.submit}}>
           <label><span>{{i18n "vsl.mod_id"}}</span>
             <input
+              class="form-kit__control-input"
               name="mod_id"
               type="text"
               required
@@ -76,6 +77,7 @@ export default class VslCreateProject extends Component {
               class="vsl-error"
             >{{this.error}}</p>{{/if}}
           {{#if this.existing}}<DButton
+              class="btn-default"
               @action={{this.openExisting}}
               @label="vsl.open_existing"
             />{{/if}}

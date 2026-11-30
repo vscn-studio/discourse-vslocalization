@@ -6,9 +6,10 @@ import { action } from "@ember/object";
 import DSegmentedControl from "discourse/components/d-segmented-control";
 import { ajax } from "discourse/lib/ajax";
 import { extractError } from "discourse/lib/ajax-error";
-import { eq, or } from "discourse/truth-helpers";
+import { eq } from "discourse/truth-helpers";
 import DButton from "discourse/ui-kit/d-button";
 import DModal from "discourse/ui-kit/d-modal";
+import DSelect from "discourse/ui-kit/d-select";
 import { i18n } from "discourse-i18n";
 
 const endpoints = {
@@ -33,8 +34,36 @@ export default class VslAiSettings extends Component {
     return this.draft.mode === "personal";
   }
 
-  get anthropic() {
-    return this.draft.protocol === "anthropic";
+  get communityMessage() {
+    const { community_available, community_suggestions, community_bulk } =
+      this.args.model;
+    if (!community_suggestions && !community_bulk) {
+      return "vsl.ai_community_off";
+    }
+    if (!community_available) {
+      return "vsl.ai_community_missing";
+    }
+    if (!community_bulk) {
+      return "vsl.ai_community_single_only";
+    }
+    return community_suggestions
+      ? "vsl.ai_community_ready"
+      : "vsl.ai_community_bulk_only";
+  }
+
+  get testDisabled() {
+    const {
+      site_enabled,
+      community_available,
+      community_suggestions,
+      community_bulk,
+    } = this.args.model;
+    return (
+      this.pending ||
+      !site_enabled ||
+      (!this.personal &&
+        (!community_available || !(community_suggestions || community_bulk)))
+    );
   }
 
   get hasSavedKey() {
@@ -65,15 +94,16 @@ export default class VslAiSettings extends Component {
 
   @action
   change(field, event) {
-    const value = event.target.value;
-    if (
-      field === "protocol" &&
+    this.update({ [field]: event.target.value });
+  }
+
+  @action
+  selectProtocol(protocol) {
+    const endpoint =
       this.draft.endpoint === endpoints[this.draft.protocol]
-    ) {
-      this.update({ protocol: value, endpoint: endpoints[value] });
-    } else {
-      this.update({ [field]: value });
-    }
+        ? endpoints[protocol]
+        : this.draft.endpoint;
+    this.update({ protocol, endpoint });
   }
 
   @action
@@ -131,22 +161,23 @@ export default class VslAiSettings extends Component {
           {{#if this.personal}}
             <fieldset class="vsl-form vsl-ai-fields" disabled={{this.pending}}>
               <label><span>{{i18n "vsl.ai_protocol"}}</span>
-                <select
+                <DSelect
+                  class="form-kit__control-select"
                   name="protocol"
-                  {{on "change" (fn this.change "protocol")}}
+                  @value={{this.draft.protocol}}
+                  @includeNone={{false}}
+                  @onChange={{this.selectProtocol}}
+                  as |select|
                 >
-                  <option
-                    value="openai"
-                    selected={{unless this.anthropic true}}
-                  >{{i18n "vsl.ai_openai"}}</option>
-                  <option
-                    value="anthropic"
-                    selected={{this.anthropic}}
-                  >Anthropic Messages</option>
-                </select>
+                  <select.Option @value="openai">{{i18n
+                      "vsl.ai_openai"
+                    }}</select.Option>
+                  <select.Option @value="anthropic">Anthropic Messages</select.Option>
+                </DSelect>
               </label>
               <label><span>{{i18n "vsl.ai_endpoint"}}</span>
                 <input
+                  class="form-kit__control-input"
                   name="endpoint"
                   type="url"
                   value={{this.draft.endpoint}}
@@ -158,7 +189,9 @@ export default class VslAiSettings extends Component {
               </label>
               <label><span>{{i18n "vsl.ai_model"}}</span>
                 <input
+                  class="form-kit__control-input"
                   name="model_id"
+                  type="text"
                   value={{this.draft.model_id}}
                   maxlength="200"
                   required
@@ -168,6 +201,7 @@ export default class VslAiSettings extends Component {
               </label>
               <label><span>{{i18n "vsl.ai_key"}}</span>
                 <input
+                  class="form-kit__control-input"
                   name="api_key"
                   type="password"
                   value={{this.draft.api_key}}
@@ -180,6 +214,7 @@ export default class VslAiSettings extends Component {
               </label>
               <label><span>{{i18n "vsl.ai_prompt"}}</span>
                 <textarea
+                  class="form-kit__control-textarea"
                   name="prompt"
                   rows="2"
                   value={{this.draft.prompt}}
@@ -189,6 +224,7 @@ export default class VslAiSettings extends Component {
               </label>
               <label><span>{{i18n "vsl.ai_glossary"}}</span>
                 <textarea
+                  class="form-kit__control-textarea"
                   name="glossary"
                   rows="3"
                   value={{this.draft.glossary}}
@@ -198,13 +234,7 @@ export default class VslAiSettings extends Component {
               </label>
             </fieldset>
           {{else if @model.site_enabled}}
-            <p class="vsl-muted">{{i18n
-                (if
-                  @model.community_available
-                  "vsl.ai_community_ready"
-                  "vsl.ai_community_missing"
-                )
-              }}</p>
+            <p class="vsl-muted">{{i18n this.communityMessage}}</p>
           {{/if}}
           {{#if this.error}}<p
               class="vsl-error"
@@ -226,12 +256,13 @@ export default class VslAiSettings extends Component {
           @disabled={{this.pending}}
         />
         <DButton
+          class="btn-default"
           @form="vsl-ai-settings-form"
           @type="submit"
           value="test"
           @label="vsl.ai_test"
           @isLoading={{eq this.pending "test"}}
-          @disabled={{or this.pending (unless @model.site_enabled true)}}
+          @disabled={{this.testDisabled}}
         />
       </:footer>
     </DModal>

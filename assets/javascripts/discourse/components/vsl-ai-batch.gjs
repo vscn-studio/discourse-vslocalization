@@ -1,5 +1,6 @@
 import Component from "@glimmer/component";
 import { tracked } from "@glimmer/tracking";
+import { fn } from "@ember/helper";
 import { action } from "@ember/object";
 import didInsert from "@ember/render-modifiers/modifiers/did-insert";
 import didUpdate from "@ember/render-modifiers/modifiers/did-update";
@@ -7,6 +8,7 @@ import { cancel, later } from "@ember/runloop";
 import { service } from "@ember/service";
 import { ajax } from "discourse/lib/ajax";
 import { extractError } from "discourse/lib/ajax-error";
+import { eq } from "discourse/truth-helpers";
 import DButton from "discourse/ui-kit/d-button";
 import { i18n } from "discourse-i18n";
 import VslAiSettings from "./modal/vsl-ai-settings";
@@ -15,11 +17,12 @@ export default class VslAiBatch extends Component {
   @service modal;
 
   @tracked localBatch;
-  @tracked starting = false;
+  @tracked pending;
   @tracked loadingSettings = false;
   @tracked error;
   timer;
   polling = false;
+  pollVersion = 0;
 
   willDestroy() {
     super.willDestroy(...arguments);
@@ -41,7 +44,7 @@ export default class VslAiBatch extends Component {
   get disabled() {
     return (
       !this.args.enabled ||
-      this.starting ||
+      this.pending ||
       this.running ||
       this.args.project.total <= this.args.project.translated
     );
@@ -59,6 +62,9 @@ export default class VslAiBatch extends Component {
   }
 
   get startLabel() {
+    if (this.batch?.state === "cancelled") {
+      return "vsl.ai_continue";
+    }
     return this.batch?.state === "stopped" ||
       (this.batch?.state === "completed" && this.batch.failed > 0)
       ? "vsl.ai_retry"
@@ -84,19 +90,24 @@ export default class VslAiBatch extends Component {
   }
 
   @action
-  async start() {
-    if (this.disabled) {
+  async changeBatch(stop) {
+    if (this.pending || (stop ? !this.batch?.can_stop : this.disabled)) {
       return;
     }
-    this.starting = true;
+    this.pollVersion++;
+    cancel(this.timer);
+    this.pending = stop ? "stop" : "start";
     this.error = null;
     try {
-      const { batch } = await ajax(this.url, { type: "POST" });
+      const { batch } = stop
+        ? await ajax("/l10n/" + this.args.project.id + "/ai-batch/stop.json", {
+            type: "POST",
+            data: { batch_id: this.batch.id },
+          })
+        : await ajax(this.url, { type: "POST" });
       if (!this.isDestroying && !this.isDestroyed) {
         this.localBatch = batch;
-        if (this.running) {
-          this.watch();
-        } else {
+        if (!this.running) {
           await this.args.refresh();
         }
       }
@@ -105,7 +116,8 @@ export default class VslAiBatch extends Component {
         this.error = extractError(error);
       }
     } finally {
-      this.starting = false;
+      this.pending = null;
+      this.watch();
     }
   }
 
@@ -118,7 +130,12 @@ export default class VslAiBatch extends Component {
   @action
   watch() {
     cancel(this.timer);
-    if (this.running && !this.isDestroying && !this.isDestroyed) {
+    if (
+      this.running &&
+      !this.pending &&
+      !this.isDestroying &&
+      !this.isDestroyed
+    ) {
       this.timer = later(this, this.poll, this.error ? 8000 : 2000);
     }
   }
@@ -128,6 +145,7 @@ export default class VslAiBatch extends Component {
       return;
     }
     this.polling = true;
+    const version = this.pollVersion;
     const recovering = this.args.canEdit && this.batch?.can_recover;
     try {
       const { batch } = recovering
@@ -139,7 +157,11 @@ export default class VslAiBatch extends Component {
             }
           )
         : await ajax(this.url);
-      if (this.isDestroying || this.isDestroyed) {
+      if (
+        version !== this.pollVersion ||
+        this.isDestroying ||
+        this.isDestroyed
+      ) {
         return;
       }
       this.error = null;
@@ -148,7 +170,11 @@ export default class VslAiBatch extends Component {
         await this.args.refresh();
       }
     } catch (error) {
-      if (!this.isDestroying && !this.isDestroyed) {
+      if (
+        version === this.pollVersion &&
+        !this.isDestroying &&
+        !this.isDestroyed
+      ) {
         this.error = extractError(error);
         if ([403, 404].includes(error.jqXHR?.status)) {
           // The project may have a newer batch. Read its public status on the next poll.
@@ -171,14 +197,30 @@ export default class VslAiBatch extends Component {
     >
       {{#if @canEdit}}
         <DButton
+          class="btn-default"
           @icon="wand-magic-sparkles"
           @label={{this.startLabel}}
-          @title={{if @enabled "vsl.ai_batch_hint" "vsl.ai_disabled"}}
+          @translatedTitle={{if
+            @enabled
+            (i18n "vsl.ai_batch_hint")
+            @disabledReason
+          }}
           @disabled={{this.disabled}}
-          @isLoading={{this.starting}}
-          @action={{this.start}}
+          @isLoading={{eq this.pending "start"}}
+          @action={{fn this.changeBatch false}}
         />
+        {{#if this.batch.can_stop}}
+          <DButton
+            class="btn-danger"
+            @icon="stop"
+            @label="vsl.ai_stop"
+            @disabled={{this.pending}}
+            @isLoading={{eq this.pending "stop"}}
+            @action={{fn this.changeBatch true}}
+          />
+        {{/if}}
         <DButton
+          class="btn-default"
           @icon="gear"
           @title="vsl.ai_settings"
           @ariaLabel="vsl.ai_settings"
@@ -186,11 +228,17 @@ export default class VslAiBatch extends Component {
           @disabled={{this.loadingSettings}}
           @isLoading={{this.loadingSettings}}
         />
+        {{#unless this.running}}
+          {{#if @disabledReason}}<span
+              class="vsl-muted"
+            >{{@disabledReason}}</span>{{/if}}
+        {{/unless}}
       {{/if}}
       {{#if this.batch}}
         <div class="vsl-batch-status" role="status">
           {{#if this.batch.total}}
             <progress
+              class="vsl-progress-bar"
               max={{this.batch.total}}
               value={{this.processed}}
               aria-label={{i18n "vsl.ai_batch_progress"}}

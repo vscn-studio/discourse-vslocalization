@@ -15,6 +15,10 @@ vslocalization:
     regex: "^[a-zA-Z0-9]+([-_][a-zA-Z0-9]+)*$"
     max: 35
   vslocalization_ai_enabled:
+    default: true
+  vslocalization_community_ai_suggestions_enabled:
+    default: true
+  vslocalization_community_ai_bulk_enabled:
     default: false
   vslocalization_ai_prompt:
     default: ""

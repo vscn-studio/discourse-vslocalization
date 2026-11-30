@@ -108,16 +108,19 @@ export default class VslWorkspace extends Component {
           {{/unless}}
           {{#if @data.can_edit}}
             <DButton
+              class="btn-default"
               @action={{this.importFile}}
               @icon="file-import"
               @label="vsl.import_file"
             />
             <DButton
+              class="btn-default"
               @action={{this.addEntry}}
               @icon="plus"
               @label="vsl.add_key"
             />{{/if}}
           <span title={{i18n "vsl.push_pending"}}><DButton
+              class="btn-default"
               @disabled={{true}}
               @icon="cloud-arrow-up"
               @label="vsl.push"
@@ -154,7 +157,8 @@ export default class VslWorkspace extends Component {
           @project={{project}}
           @initial={{@data.ai_batch}}
           @canEdit={{@data.can_edit}}
-          @enabled={{@data.ai_enabled}}
+          @enabled={{@data.ai_batch_enabled}}
+          @disabledReason={{@data.ai_batch_disabled_reason}}
           @refresh={{this.refresh}}
         />
       {{/each}}
@@ -170,6 +174,7 @@ export default class VslWorkspace extends Component {
             @project={{this.project}}
             @canEdit={{@data.can_edit}}
             @aiEnabled={{@data.ai_enabled}}
+            @aiDisabledReason={{@data.ai_disabled_reason}}
             @refresh={{this.refresh}}
           />
         {{else}}

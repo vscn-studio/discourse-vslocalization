@@ -58,7 +58,7 @@ export default class VslEntry extends Component {
   }
 
   get aiTitle() {
-    return this.args.aiEnabled ? "vsl.suggest" : "vsl.ai_disabled";
+    return this.args.aiDisabledReason || i18n("vsl.suggest");
   }
 
   get url() {
@@ -181,6 +181,7 @@ export default class VslEntry extends Component {
       <div class="vsl-editor">
         <label><span>{{i18n "vsl.source"}} · {{@project.source_language}}</span>
           <textarea
+            class="form-kit__control-textarea"
             rows="2"
             maxlength="65535"
             readonly={{or this.busy (unless @canEdit true)}}
@@ -190,6 +191,7 @@ export default class VslEntry extends Component {
         </label>
         <label><span>{{i18n "vsl.target"}} · {{@project.target_language}}</span>
           <textarea
+            class="form-kit__control-textarea"
             rows="2"
             maxlength="65535"
             readonly={{or this.busy (unless @canEdit true)}}
@@ -200,6 +202,7 @@ export default class VslEntry extends Component {
         <div class="vsl-actions">
           {{#if @canEdit}}
             <DButton
+              class="btn-default"
               @title="vsl.save"
               @icon="floppy-disk"
               @disabled={{this.cannotSave}}
@@ -213,7 +216,9 @@ export default class VslEntry extends Component {
               @action={{fn this.save true}}
             />
             <DButton
-              @title={{this.aiTitle}}
+              class="btn-default"
+              @ariaLabel="vsl.suggest"
+              @translatedTitle={{this.aiTitle}}
               @icon="wand-magic-sparkles"
               @disabled={{this.cannotSuggest}}
               @action={{this.suggest}}
@@ -239,8 +244,13 @@ export default class VslEntry extends Component {
               version=this.conflict.version
             }}</strong>
           <p>{{this.conflict.source}}</p><p>{{this.conflict.target}}</p>
-          <DButton @label="vsl.keep_draft" @action={{fn this.useLatest true}} />
           <DButton
+            class="btn-default"
+            @label="vsl.keep_draft"
+            @action={{fn this.useLatest true}}
+          />
+          <DButton
+            class="btn-default"
             @label="vsl.use_latest"
             @action={{fn this.useLatest false}}
           />

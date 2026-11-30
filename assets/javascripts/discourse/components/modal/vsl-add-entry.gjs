@@ -44,6 +44,7 @@ export default class VslAddEntry extends Component {
           {{on "submit" this.submit}}
         >
           <label><span>{{i18n "vsl.key"}}</span><input
+              class="form-kit__control-input"
               name="key"
               type="text"
               required
@@ -53,6 +54,7 @@ export default class VslAddEntry extends Component {
           <label><span>{{i18n "vsl.source"}}
               ·
               {{@model.project.source_language}}</span><textarea
+              class="form-kit__control-textarea"
               name="source"
               maxlength="65535"
               rows="3"
@@ -60,6 +62,7 @@ export default class VslAddEntry extends Component {
           <label><span>{{i18n "vsl.target"}}
               ·
               {{@model.project.target_language}}</span><textarea
+              class="form-kit__control-textarea"
               name="target"
               maxlength="65535"
               rows="3"
