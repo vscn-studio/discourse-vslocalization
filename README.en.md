@@ -68,9 +68,11 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | `vslocalization_ai_prompt`                     | Empty    | Additional style and proofreading instructions                 |
 | `vslocalization_ai_glossary`                   | Empty    | Preferred terminology, one pair per line, such as `ingot = 锭` |
 
-To use AI, enable Discourse AI, set its default model (`ai_default_llm_model`), then enable this plugin's AI setting. **Suggest or proofread with AI** sends the mod ID, key, source text and current translation to that model with the language pair, instructions and glossary. The suggestion appears in the editor for a contributor to review and save or confirm.
+Enable `vslocalization_ai_enabled` to allow AI translation. Players default to **Community AI**, which uses the default Discourse AI model (`ai_default_llm_model`). The gear beside **AI translate all** opens **AI settings**. Under **Personal AI**, choose OpenAI-compatible or Anthropic Messages and enter a public HTTPS API URL (for example, `https://api.openai.com/v1`), model ID and API key. **Test connection** sends a short test using the values in the form. **Save settings** applies the choice to the player's suggestions and bulk translations. Personal AI works even when the community has no default model.
 
-**AI translate all** translates entries across the project that have source text and no translation. Each result is saved for review and attributed to the user who started the batch. Reopen the workspace to see translated, skipped and failed counts. The worker skips concurrent edits. Starting another batch retries entries that are still untranslated.
+Personal keys are encrypted on the server. Leave the key blank to reuse it, or enter it again when changing the URL or protocol. The selected model receives the language pair, mod ID, key, source text, current translation, site instructions and glossary. Personal mode also accepts additional instructions and terminology. **Suggest or proofread with AI** places the result in the editor for review.
+
+**AI translate all** processes untranslated entries with source text, using the initiating player's current configuration for each key. It saves drafts under that player's name and skips entries edited in the meantime. The progress bar shows whether a key is waiting for a worker or waiting for the AI to reply. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
 
 The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
 

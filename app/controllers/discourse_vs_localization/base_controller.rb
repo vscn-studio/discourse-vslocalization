@@ -3,8 +3,21 @@
 module ::DiscourseVsLocalization
   class BaseController < ::ApplicationController
     requires_plugin PLUGIN_NAME
+    rescue_from AiSuggestion::Unavailable, with: :render_ai_error
 
     private
+
+    def render_ai_result(&generate)
+      hijack do
+        render json: generate.call
+      rescue AiSuggestion::Unavailable => error
+        render_ai_error(error)
+      end
+    end
+
+    def render_ai_error(error)
+      render json: { errors: [error.message] }, status: :service_unavailable
+    end
 
     def project
       @project ||= Project.find(params[:project_id])

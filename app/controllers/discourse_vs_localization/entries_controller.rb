@@ -9,9 +9,6 @@ module ::DiscourseVsLocalization
     rescue_from ActiveRecord::RecordInvalid do |error|
       render json: { errors: error.record.errors.full_messages }, status: :unprocessable_entity
     end
-    rescue_from AiSuggestion::Unavailable do
-      render json: { errors: [I18n.t("vsl.ai_unavailable")] }, status: :service_unavailable
-    end
 
     def create
       entry =
@@ -54,17 +51,13 @@ module ::DiscourseVsLocalization
     end
 
     def suggest
+      user = current_user
+      record = project
       entry = project.entries.find(params[:entry_id])
-      RateLimiter.new(current_user, "vsl-ai-suggestion", 10, 1.minute).performed!
-      suggestion =
-        AiSuggestion.generate(
-          project,
-          entry,
-          text_param(:source),
-          text_param(:target),
-          current_user
-        )
-      render json: { suggestion: suggestion }
+      source = text_param(:source)
+      target = text_param(:target)
+      RateLimiter.new(user, "vsl-ai-suggestion", 10, 1.minute).performed!
+      render_ai_result { { suggestion: AiSuggestion.generate(record, entry, source, target, user) } }
     end
 
     private

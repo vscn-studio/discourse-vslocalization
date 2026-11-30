@@ -3,7 +3,7 @@
 module ::DiscourseVsLocalization
   class ProjectsController < BaseController
     skip_before_action :check_xhr, only: :page
-    before_action :ensure_editor, only: %i[create import destroy start_ai_batch]
+    before_action :ensure_editor, only: %i[create import destroy start_ai_batch recover_ai_batch]
     rescue_from ModArchive::Invalid do |error|
       render json: { errors: [error.message] }, status: :unprocessable_entity
     end
@@ -77,22 +77,26 @@ module ::DiscourseVsLocalization
                  project: project.summary,
                  can_edit: Project.editable_by?(current_user),
                  can_delete: Project.deletable_by?(current_user),
-                 ai_enabled: AiSuggestion.enabled?,
-                 ai_batch: AiBatch.find_by(project_id: project.id)&.payload
+                 ai_enabled: AiSuggestion.enabled?(current_user),
+                 ai_batch: AiBatch.find_by(project_id: project.id)&.payload(current_user)
                )
     end
 
     def ai_batch
-      render json: { batch: AiBatch.find_by(project_id: project.id)&.payload }
+      render json: { batch: AiBatch.find_by(project_id: project.id)&.payload(current_user) }
     end
 
     def start_ai_batch
-      unless AiSuggestion.enabled?
-        render json: { errors: [I18n.t("vsl.ai_unavailable")] }, status: :service_unavailable
-        return
-      end
+      raise AiSuggestion::Unavailable, "unavailable" unless AiSuggestion.enabled?(current_user)
       RateLimiter.new(current_user, "vsl-start-ai-batch", 10, 1.minute).performed!
-      render json: { batch: AiBatch.start!(project, current_user).payload }, status: :accepted
+      render json: { batch: AiBatch.start!(project, current_user).payload(current_user) }, status: :accepted
+    end
+
+    def recover_ai_batch
+      batch = AiBatch.find_by!(project_id: project.id, id: params.require(:batch_id))
+      raise Discourse::InvalidAccess unless batch.user_id == current_user.id
+      batch.recover!
+      render json: { batch: batch.reload.payload(current_user) }, status: :accepted
     end
 
     def import

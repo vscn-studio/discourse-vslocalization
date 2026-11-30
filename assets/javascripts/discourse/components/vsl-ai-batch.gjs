@@ -4,16 +4,22 @@ import { action } from "@ember/object";
 import didInsert from "@ember/render-modifiers/modifiers/did-insert";
 import didUpdate from "@ember/render-modifiers/modifiers/did-update";
 import { cancel, later } from "@ember/runloop";
+import { service } from "@ember/service";
 import { ajax } from "discourse/lib/ajax";
 import { extractError } from "discourse/lib/ajax-error";
 import DButton from "discourse/ui-kit/d-button";
 import { i18n } from "discourse-i18n";
+import VslAiSettings from "./modal/vsl-ai-settings";
 
 export default class VslAiBatch extends Component {
+  @service modal;
+
   @tracked localBatch;
   @tracked starting = false;
+  @tracked loadingSettings = false;
   @tracked error;
   timer;
+  polling = false;
 
   willDestroy() {
     super.willDestroy(...arguments);
@@ -46,10 +52,35 @@ export default class VslAiBatch extends Component {
   }
 
   get summary() {
-    return i18n("vsl.ai_batch_" + this.batch.state, {
+    return i18n("vsl.ai_batch_" + this.batch.phase, {
       ...this.batch,
       done: this.processed,
     });
+  }
+
+  get startLabel() {
+    return this.batch?.state === "stopped" ||
+      (this.batch?.state === "completed" && this.batch.failed > 0)
+      ? "vsl.ai_retry"
+      : "vsl.ai_translate_all";
+  }
+
+  @action
+  async settings() {
+    this.loadingSettings = true;
+    this.error = null;
+    try {
+      const model = await ajax("/l10n/ai-settings.json");
+      if (!this.isDestroying && !this.isDestroyed) {
+        this.modal.show(VslAiSettings, {
+          model: { ...model, refresh: this.args.refresh },
+        });
+      }
+    } catch (error) {
+      this.error = extractError(error);
+    } finally {
+      this.loadingSettings = false;
+    }
   }
 
   @action
@@ -93,8 +124,21 @@ export default class VslAiBatch extends Component {
   }
 
   async poll() {
+    if (this.polling) {
+      return;
+    }
+    this.polling = true;
+    const recovering = this.args.canEdit && this.batch?.can_recover;
     try {
-      const { batch } = await ajax(this.url);
+      const { batch } = recovering
+        ? await ajax(
+            "/l10n/" + this.args.project.id + "/ai-batch/recover.json",
+            {
+              type: "POST",
+              data: { batch_id: this.batch.id },
+            }
+          )
+        : await ajax(this.url);
       if (this.isDestroying || this.isDestroyed) {
         return;
       }
@@ -107,10 +151,14 @@ export default class VslAiBatch extends Component {
       if (!this.isDestroying && !this.isDestroyed) {
         this.error = extractError(error);
         if ([403, 404].includes(error.jqXHR?.status)) {
-          this.localBatch = null;
+          // The project may have a newer batch. Read its public status on the next poll.
+          this.localBatch = recovering
+            ? { ...this.batch, can_recover: false }
+            : null;
         }
       }
     } finally {
+      this.polling = false;
       this.watch();
     }
   }
@@ -124,11 +172,19 @@ export default class VslAiBatch extends Component {
       {{#if @canEdit}}
         <DButton
           @icon="wand-magic-sparkles"
-          @label="vsl.ai_translate_all"
+          @label={{this.startLabel}}
           @title={{if @enabled "vsl.ai_batch_hint" "vsl.ai_disabled"}}
           @disabled={{this.disabled}}
           @isLoading={{this.starting}}
           @action={{this.start}}
+        />
+        <DButton
+          @icon="gear"
+          @title="vsl.ai_settings"
+          @ariaLabel="vsl.ai_settings"
+          @action={{this.settings}}
+          @disabled={{this.loadingSettings}}
+          @isLoading={{this.loadingSettings}}
         />
       {{/if}}
       {{#if this.batch}}
@@ -141,6 +197,9 @@ export default class VslAiBatch extends Component {
             ></progress>
           {{/if}}
           <span>{{this.summary}}</span>
+          {{#if this.batch.error}}<span
+              class="vsl-error"
+            >{{this.batch.error}}</span>{{/if}}
         </div>
       {{/if}}
       {{#if this.error}}<span
