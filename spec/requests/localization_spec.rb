@@ -131,19 +131,22 @@ RSpec.describe "Vintage Story localization" do
     DiscourseVsLocalization::AiBatch.find(batch["id"]).update_column(:updated_at, 20.minutes.ago)
     Jobs::VslResumeAiBatches.new.execute({})
     expect(queue.length).to eq(1)
-    allow(ai).to receive(:generate) do |_project, entry, *_|
-      if entry.id == entries.first.id
-        editor.change!(entry.id, version: entry.version, source: entry.source, target: "人工译文")
+    allow(ai).to receive(:generate_batch) do |_project, group, _user|
+      group.each_with_object({}) do |entry, result|
+        if entry.id == entries.first.id
+          editor.change!(entry.id, version: entry.version, source: entry.source, target: "人工译文")
+        end
+        result[entry.id] = "译文 #{entry.id}" unless entry.id == entries.last.id
       end
-      raise ai::Unavailable if entry.id == entries.last.id
-      "译文 #{entry.id}"
     end
     worker = Jobs::VslTranslateEntry.new
     first = queue.shift
     worker.execute(first)
     worker.execute(first)
     get "#{url}.json"
-    expect(response.parsed_body.fetch("batch")).to include("skipped" => 1, "translated" => 0)
+    expect(response.parsed_body.fetch("batch")).to include(
+      "skipped" => 1, "translated" => DiscourseVsLocalization::AiBatch::MAX_ENTRIES_PER_REQUEST - 1
+    )
     worker.execute(queue.shift) until queue.empty?
     get "/l10n/#{project.id}/entries.json"
     expect(response.parsed_body.fetch("ai_batch")).to include(
@@ -162,7 +165,7 @@ RSpec.describe "Vintage Story localization" do
     expect(confirmed.reload.confirmed).to be(true)
     post "#{url}.json"
     expect(response.parsed_body.dig("batch", "total")).to eq(1)
-    allow(ai).to receive(:generate).and_return("重试成功")
+    allow(ai).to receive(:generate_batch).and_return({ entries.last.id => "重试成功" })
     worker.execute(queue.shift)
     expect(entries.last.reload.target).to eq("重试成功")
     expect(project.reload.translated_count).to eq(29)

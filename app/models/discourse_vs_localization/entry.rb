@@ -18,6 +18,10 @@ module ::DiscourseVsLocalization
       slice(:source, :target, :confirmed)
     end
 
+    def needs_translation?
+      !confirmed? && target.blank? && source.present?
+    end
+
     def payload
       slice(:id, :key, :version).merge(snapshot)
     end

@@ -163,14 +163,16 @@ RSpec.describe "Localization AI settings and recovery" do
     2.times { post "#{batch_url}/recover.json", params: args }
     expect(callbacks.size).to eq(1)
     duplicate = jobs.shift
-    expect(ai).to receive(:generate).once do
+    limit = DiscourseVsLocalization::AiBatch::MAX_ENTRIES_PER_REQUEST
+    expect(ai).to receive(:generate_batch).once do |_, entries, _|
+      expect(entries.size).to eq(limit)
       expect(batch.reload.payload(owner)).to include(phase: "translating", can_recover: false)
       Jobs::VslTranslateEntry.new.execute(duplicate)
-      "译文"
+      entries.to_h { |item| [item.id, "译文"] }
     end
     callbacks.shift.call
     Jobs::VslTranslateEntry.new.execute(duplicate)
-    expect(batch.reload.translated).to eq(1)
+    expect(batch.reload.translated).to eq(limit)
     expect(project.entries.find(duplicate[:entry_id]).revisions.count).to eq(1)
     expect(jobs.size).to eq(1)
   end
@@ -178,26 +180,28 @@ RSpec.describe "Localization AI settings and recovery" do
   it "discards a late result after an expired claim has been taken over" do
     sign_in(owner)
     entry
+    stone = editor.create!(key: "stone", source: "Stone", target: "")
     SiteSetting.vslocalization_community_ai_bulk_enabled = true
     allow(ai).to receive(:community_enabled?).and_return(true)
     post "#{batch_url}.json"
     batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
     job = jobs.shift
     calls = 0
-    allow(ai).to receive(:generate) do
+    allow(ai).to receive(:generate_batch) do |_, entries, _|
       calls += 1
+      target = calls == 1 ? "late" : "recovered"
       if calls == 1
         batch.update_column(:claim_until, 1.second.ago)
         Jobs::VslTranslateEntry.new.execute(job)
-        "late"
-      else
-        "recovered"
       end
+      entries.to_h { |item| [item.id, target] }
     end
     Jobs::VslTranslateEntry.new.execute(job)
-    expect(batch.reload).to have_attributes(state: "completed", translated: 1)
-    expect(entry.reload.target).to eq("recovered")
-    expect(entry.revisions.where(action: "ai").count).to eq(1)
+    expect(batch.reload).to have_attributes(state: "completed", translated: 2)
+    [entry, stone].each do |item|
+      expect(item.reload.target).to eq("recovered")
+      expect(item.revisions.where(action: "ai").count).to eq(1)
+    end
   end
 
   it "stops a failing provider after one request, shows the reason and retries untranslated keys" do
@@ -215,6 +219,7 @@ RSpec.describe "Localization AI settings and recovery" do
       "error" => I18n.t("vsl.ai_errors.timeout")
     )
     expect(jobs).to be_empty
+    expect(provider).to have_received(:complete).once
     allow(provider).to receive(:complete).and_return("译文")
     post "#{batch_url}.json"
     expect(response.parsed_body.dig("batch", "total")).to eq(2)
@@ -224,6 +229,86 @@ RSpec.describe "Localization AI settings and recovery" do
       "state" => "completed",
       "translated" => 2
     )
+    # The plain-text provider needed one grouped attempt and two single-entry requests on restart.
+    expect(provider).to have_received(:complete).exactly(4).times
+  end
+
+  it "bounds requests by entry count and UTF-8 size and saves out-of-order translations by ID" do
+    sign_in(owner)
+    put "#{settings_url}.json", params: { preference: personal }
+    allow(SiteSetting).to receive(:vslocalization_ai_glossary).and_return("Axe = 斧")
+    batch_class = DiscourseVsLocalization::AiBatch
+    count = batch_class::MAX_ENTRIES_PER_REQUEST
+    half = "石" * (batch_class::MAX_TEXT_BYTES_PER_REQUEST / 6 + 1)
+    sources = Array.new(count) { |i| "Tool #{i}" } + [half, half, "Handle", half * 2, "Tail"]
+    keys = sources.each_with_index.map do |source, i|
+      editor.create!(key: "tool-#{i}", source: source, target: "").key
+    end
+    requests = []
+    allow(provider).to receive(:complete) do |preference, system, content|
+      expect(preference.user_id).to eq(owner.id)
+      expect(system).to include("en to zh-cn", "Axe = 斧", "Lamp = 灯", "Use game terms")
+      data = JSON.parse(content)
+      if (rows = data["entries"])
+        expect(system).to include("JSON array")
+        requests << rows.pluck("key")
+        rows.reverse.map { |row| { id: row.fetch("id"), translation: "译 #{row.fetch("key")}" } }.to_json
+      else
+        requests << [data.fetch("key")]
+        "译 #{data.fetch("key")}"
+      end
+    end
+    post "#{batch_url}.json"
+    worker = Jobs::VslTranslateEntry.new
+    worker.execute(jobs.shift) until jobs.empty?
+    expect(requests).to eq([keys.take(count), [keys[count]], keys[count + 1, 2], [keys[-2]], [keys.last]])
+    expect(project.reload.translated_count).to eq(keys.size)
+    expect(project.entries.order(:id).pluck(:target)).to eq(keys.map { |key| "译 #{key}" })
+    expect(DiscourseVsLocalization::Revision.where(user: owner, action: "ai", translation_origin: "batch").count).to eq(keys.size)
+  end
+
+  it "saves valid rows immediately and only retries unresolved IDs after queue recovery" do
+    sign_in(owner)
+    put "#{settings_url}.json", params: { preference: personal }
+    entries = 5.times.map { |i| editor.create!(key: "key-#{i}", source: "Text #{i}", target: "") }
+    first, duplicate, missing, invalid, last = entries
+    singles = []
+    allow(provider).to receive(:complete) do |_, _, content|
+      input = JSON.parse(content)
+      if input["entries"]
+        [
+          { id: last.id.to_s, translation: " 末\n行 " },
+          { id: duplicate.id, translation: "含糊" },
+          { id: last.id + 1, translation: "未知" },
+          { id: invalid.id, translation: ["非法值"] },
+          { id: first.id, translation: "首" },
+          { id: duplicate.id, translation: "重复" }
+        ].to_json
+      else
+        singles << input.fetch("key")
+        input["key"] == missing.key ? " " : "重试 #{input.fetch("key")}"
+      end
+    end
+    post "#{batch_url}.json"
+    batch = DiscourseVsLocalization::AiBatch.find(response.parsed_body.dig("batch", "id"))
+    worker = Jobs::VslTranslateEntry.new
+    worker.execute(jobs.shift)
+    expect(batch.reload).to have_attributes(state: "running", translated: 2, failed: 0)
+    expect(batch.pending_entries.order(:id).pluck(:id)).to eq([duplicate.id, missing.id, invalid.id])
+    expect(first.reload.target).to eq("首")
+    expect(last.reload.target).to eq(" 末\n行 ")
+
+    jobs.clear
+    batch.update_column(:updated_at, 2.minutes.ago)
+    Jobs::VslResumeAiBatches.new.execute({})
+    worker.execute(jobs.shift) until jobs.empty?
+    expect(singles).to eq([duplicate.key, missing.key, invalid.key])
+    expect(batch.reload).to have_attributes(state: "completed", translated: 4, failed: 1, last_error: "response")
+    expect(batch.pending_entries).to be_empty
+    expect(missing.reload.target).to eq("")
+    expect(missing.revisions.where(action: "ai")).to be_empty
+    expect(duplicate.reload.target).to eq("重试 #{duplicate.key}")
+    expect(invalid.reload.target).to eq("重试 #{invalid.key}")
   end
 
   it "applies separate community defaults and overrides at the workspace, provider and batch endpoints" do
@@ -263,6 +348,8 @@ RSpec.describe "Localization AI settings and recovery" do
   it "keeps saved drafts, drops the in-flight reply and allows only the starter or an admin to stop" do
     sign_in(owner)
     put "#{settings_url}.json", params: { preference: personal }
+    long_source = "x" * DiscourseVsLocalization::AiBatch::MAX_TEXT_BYTES_PER_REQUEST
+    saved = editor.create!(key: "description", source: long_source, target: "")
     entry
     pending = editor.create!(key: "stone", source: "Stone", target: "")
     post "#{batch_url}.json"
@@ -270,7 +357,7 @@ RSpec.describe "Localization AI settings and recovery" do
     stop_url = "#{batch_url}/stop.json"
     admin = Fabricate(:admin)
     worker = Jobs::VslTranslateEntry.new
-    allow(provider).to receive(:complete).and_return("灯")
+    allow(provider).to receive(:complete).and_return("已保存")
     worker.execute(jobs.shift)
     sign_in(other)
     get "#{batch_url}.json"
@@ -278,14 +365,16 @@ RSpec.describe "Localization AI settings and recovery" do
     post stop_url, params: { batch_id: id }
     expect(response).to have_http_status(:forbidden)
     sign_in(owner)
-    expect(provider).to receive(:complete).once do
+    expect(provider).to receive(:complete).once do |_, _, content|
+      ids = JSON.parse(content).fetch("entries").pluck("id")
+      expect(ids).to eq([entry.id, pending.id])
       get "#{batch_url}.json"
       expect(response.parsed_body.fetch("batch")).to include("can_stop" => true, "phase" => "translating")
       2.times { post stop_url, params: { batch_id: id } }
       expect(response.parsed_body.fetch("batch")).to include(
         "state" => "cancelled", "can_stop" => false, "can_recover" => false, "translated" => 1, "failed" => 0
       )
-      "late reply"
+      ids.map { |entry_id| { id: entry_id, translation: "late reply" } }.to_json
     end
     job = jobs.shift
     worker.execute(job)
@@ -293,13 +382,15 @@ RSpec.describe "Localization AI settings and recovery" do
     post "#{batch_url}/recover.json", params: { batch_id: id }
     expect(response.parsed_body.dig("batch", "state")).to eq("cancelled")
     expect(jobs).to be_empty
-    expect(entry.reload.target).to eq("灯")
-    expect(pending.reload).to have_attributes(target: "", ai_batch_id: nil)
-    expect(pending.revisions.count).to eq(1)
+    expect(saved.reload.target).to eq("已保存")
+    [entry, pending].each do |item|
+      expect(item.reload).to have_attributes(target: "", ai_batch_id: nil)
+      expect(item.revisions.count).to eq(1)
+    end
 
     post "#{batch_url}.json"
     replacement = response.parsed_body.fetch("batch")
-    expect(replacement).to include("total" => 1, "state" => "running")
+    expect(replacement).to include("total" => 2, "state" => "running")
     sign_in(admin)
     post stop_url, params: { batch_id: id }
     expect(response).to have_http_status(:not_found)

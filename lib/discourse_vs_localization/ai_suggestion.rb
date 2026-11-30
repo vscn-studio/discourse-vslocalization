@@ -41,9 +41,39 @@ module ::DiscourseVsLocalization
 
     def self.generate(project, entry, source, target, user, usage: :suggestion)
       preference = AiPreference.for_user(user)
+      system = editorial_instructions(project, preference) + "\nReturn only the translated value."
+      content = { mod: project.mod_id, key: entry.key, source: source, current_translation: target }
+      complete(user, preference, system, content.to_json, usage)
+    end
+
+    def self.generate_batch(project, entries, user)
+      return {} if entries.empty?
+      if entries.one?
+        entry = entries.first
+        return { entry.id => generate(project, entry, entry.source, entry.target, user, usage: :batch) }
+      end
+
+      preference = AiPreference.for_user(user)
+      system = editorial_instructions(project, preference) + <<~PROMPT
+
+        For this batch, apply the editorial and glossary rules to each entry separately.
+        Single-entry instructions about plain text apply to the translation field only.
+        Return a JSON array with one object per input id: {"id": <input id>, "translation": "<translated value>"}.
+        Copy each id exactly once. Preserve whitespace and line breaks inside the JSON strings.
+      PROMPT
+      content = { mod: project.mod_id, entries: entries.map { |entry| entry.slice(:id, :key, :source) } }
+      reply = complete(user, preference, system, content.to_json, :batch)
+      batch_translations(reply, entries)
+    end
+
+    def self.test!(user, preference)
+      complete(user, preference, "Reply with OK.", "Connection test", :test)
+    end
+
+    def self.editorial_instructions(project, preference)
       system = <<~PROMPT
-        Translate or proofread the supplied Vintage Story language entry from #{project.source_language} to #{project.target_language}.
-        Return only the translated value. Preserve placeholders, formatting tags, whitespace and line breaks.
+        Translate or proofread the supplied Vintage Story language entries from #{project.source_language} to #{project.target_language}.
+        Preserve placeholders, formatting tags, whitespace and line breaks.
         Follow this editorial guidance:
         #{SiteSetting.vslocalization_ai_prompt}
         Apply this terminology glossary:
@@ -57,12 +87,38 @@ module ::DiscourseVsLocalization
           system << "\nAdditional terminology:\n#{preference.glossary}\n"
         end
       end
-      content = { mod: project.mod_id, key: entry.key, source: source, current_translation: target }
-      complete(user, preference, system, content.to_json, usage)
+      system
     end
 
-    def self.test!(user, preference)
-      complete(user, preference, "Reply with OK.", "Connection test", :test)
+    def self.batch_translations(reply, entries)
+      json = reply.strip
+      if json.start_with?("```") && json.end_with?("```")
+        json = json.sub(/\A```(?:json)?\s*/i, "").delete_suffix("```")
+      end
+      rows = JSON.parse(json)
+      return {} unless rows.is_a?(Array)
+
+      expected = entries.index_by { |entry| entry.id.to_s }
+      seen = Set.new
+      translations = {}
+      rows.each do |row|
+        next unless row.is_a?(Hash)
+        id = expected[row["id"].to_s]&.id
+        next unless id
+        if !seen.add?(id)
+          translations.delete(id)
+        elsif valid_text?(row["translation"])
+          translations[id] = row["translation"]
+        end
+      end
+      translations
+    rescue JSON::ParserError
+      {}
+    end
+
+    def self.valid_text?(value)
+      value.is_a?(String) && value.valid_encoding? && value.present? &&
+        value.length <= Entry::MAX_TEXT && !value.include?("\0")
     end
 
     def self.complete(user, preference, system, content, usage)
@@ -85,10 +141,7 @@ module ::DiscourseVsLocalization
             )
           end
         end
-      unless result.is_a?(String) && result.valid_encoding? && result.present? &&
-               result.length <= Entry::MAX_TEXT && !result.include?("\0")
-        raise Unavailable, "response"
-      end
+      raise Unavailable, "response" unless valid_text?(result)
       result
     rescue Unavailable
       raise
@@ -100,6 +153,6 @@ module ::DiscourseVsLocalization
       Rails.logger.warn("VS localization AI request failed (#{error.class})")
       raise Unavailable, "provider"
     end
-    private_class_method :complete
+    private_class_method :editorial_instructions, :batch_translations, :valid_text?, :complete
   end
 end

@@ -82,7 +82,9 @@ Enable `vslocalization_ai_enabled` to allow AI translation. Players default to *
 
 Personal keys are encrypted on the server. Leave the key blank to reuse it, or enter it again when changing the URL or protocol. The selected model receives the language pair, mod ID, key, source text, current translation, site instructions and glossary. Personal mode also accepts additional instructions and terminology. **Suggest or proofread with AI** places the result in the editor for review.
 
-**AI translate all** processes untranslated entries with source text, using the initiating player's current configuration for each key. It saves drafts under that player's name and skips entries edited in the meantime. The progress bar shows whether a key is waiting for a worker or waiting for the AI to reply. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
+**AI translate all** processes untranslated entries with source text. A request groups up to 24 short entries with a combined limit of 4 KiB for keys and source text. Each group shares the initiating player's current prompt and glossary. An entry that exceeds the size limit is sent on its own. Translations are matched by ID. Entries with missing, duplicate or invalid results are retried individually once.
+
+The progress bar updates after each group and counts individual entries. Each draft has its own revision under the initiating player's name. Entries edited while the request was in progress are skipped. If the background queue stalls, reopening the workspace as the initiating player automatically resumes the batch. A key, quota, network or provider error stops the batch with a reason. After resolving it, select **Retry untranslated entries** to continue.
 
 By default the community model is available for individual suggestions and proofreading. Personal AI supports both individual and bulk translation. The player who started the batch or a site admin can select **Stop bulk translation**. Saved drafts and revisions are kept, and a reply that arrives after the stop is discarded. Select **Continue with untranslated entries** to process the remaining keys.
 
@@ -95,7 +97,7 @@ For English-to-Simplified-Chinese projects, enter the contents of each file in t
 | `vslocalization_ai_prompt` | [Translation and proofreading instructions](localization-AI-prompt.txt) |
 | `vslocalization_ai_glossary` | [English-to-Simplified-Chinese game glossary](localization-AI-glossary.txt) |
 
-Each suggestion sends both settings in full. For models with a smaller context window, select the glossary sections relevant to your mods. The glossary draws on the VSCN terminology project and bilingual game and mod files. [VSCN terminology](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
+Each translation request sends both settings in full. For models with a smaller context window, select the glossary sections relevant to your mods. The glossary draws on the VSCN terminology project and bilingual game and mod files. [VSCN terminology](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
 
 ## Run the tests
 
