@@ -92,8 +92,6 @@ The progress bar updates after each group and counts individual entries. Each dr
 
 By default the community model is available for individual suggestions and proofreading. Personal AI supports both individual and bulk translation. The player who started the batch or a site admin can select **Stop bulk translation**. Saved drafts and revisions are kept, and a reply that arrives after the stop is discarded. Select **Continue with untranslated entries** to process the remaining keys.
 
-The **Push** button at the top of the workspace is reserved for GitHub pull requests and is currently disabled.
-
 For English-to-Simplified-Chinese projects, enter the contents of each file in the corresponding site setting.
 
 | Site setting | File |
@@ -102,6 +100,24 @@ For English-to-Simplified-Chinese projects, enter the contents of each file in t
 | `vslocalization_ai_glossary` | [English-to-Simplified-Chinese game glossary](localization-AI-glossary.txt) |
 
 Each translation request sends both settings in full. For models with a smaller context window, select the glossary sections relevant to your mods. The glossary draws on the VSCN terminology project and bilingual game and mod files. [VSCN terminology](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
+
+## Submit a package PR
+
+The workspace header shows the project, languages and confirmation progress. Save, confirm and AI actions sit below it. **Project tools** contains import, add key, key management and deletion according to the user's permissions.
+
+**Site setup**
+
+1. Configure Discourse's GitHub login Client ID and Client Secret and enable `enable_github_logins`.
+2. Register a publishing GitHub App that **Any account** can install. Grant **Contents: Read and write** under repository permissions. The app uses installation tokens and can run with webhooks disabled.
+3. Set `vslocalization_github_app_slug` to the final segment of the app URL, `vslocalization_github_app_id` to its numeric App ID and `vslocalization_github_private_key` to the complete generated PEM private key.
+
+**Contributor workflow**
+
+1. Link GitHub under your forum account preferences. Select **Push PR**, then use the links to create a personal fork and grant the app access to it. Enter your linked username and fork repository name, then verify. The wizard remembers the verified repository name.
+2. Check the mod directory under `projects/assets` and the target **mod version**. Add translator credits if needed. Preview the destination paths and change counts.
+3. Select **Commit to my fork**, then **Create pull request on GitHub**. Review the diff and submit the PR to `main` in `vscn-studio/VintageStory-Chinese-Language-Package`. [Package contribution guide](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package/blob/main/CONTRIBUTING.md)
+
+The plugin builds a separate branch from upstream `main` and merges included, confirmed Simplified Chinese translations by asset domain into `projects/assets/<mod-directory>/<mod-version>/<domain>/lang/zh-cn.json`. It preserves other keys and existing credits. Changed previews must be refreshed. Retrying the same changes reuses the prepared branch.
 
 ## Run the tests
 

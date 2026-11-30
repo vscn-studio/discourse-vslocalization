@@ -12,6 +12,7 @@ register_asset "stylesheets/vslocalization.scss"
 %w[
   language
   list-check
+  ellipsis
   vote-up
   vote-up-filled
   arrow-up

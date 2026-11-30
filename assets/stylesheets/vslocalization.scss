@@ -136,8 +136,7 @@
 }
 
 .vsl-ai-controls {
-  margin-block: 1rem;
-
+  min-width: 0;
   &:empty {
     display: none;
   }
@@ -190,28 +189,93 @@
 }
 
 .vsl-bulk-actions {
-  margin-block: 0.75rem;
   gap: 0.5rem;
 }
 
-.vsl-key-search,
-.vsl-added-keys label {
+.vsl-workspace-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+
+.vsl-workspace-identity h1 {
+  margin: 0 0 0.35rem;
+}
+
+.vsl-project-actions,
+.vsl-workspace-progress,
+.vsl-pr-links {
   display: flex;
-  gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.vsl-workspace-commands {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--primary-low);
+  margin-block-end: 1rem;
+
+  .vsl-ai-controls {
+    padding-inline-start: 1rem;
+    border-inline-start: 1px solid var(--primary-low);
+  }
+
+  .vsl-ai-controls:only-child {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .vsl-muted,
+  .vsl-batch-status,
+  .vsl-error {
+    flex-basis: 100%;
+  }
+}
+
+.vsl-tools-menu {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.35rem;
+
+  .btn {
+    justify-content: flex-start;
+  }
+}
+
+.vsl-key-manager,
+.vsl-pr {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
 }
 
 .vsl-key-search {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
+  gap: 0.6rem;
 
   label {
-    flex: 1;
-    min-width: min(12rem, 100%);
+    display: grid;
+    gap: 0.25em;
+    margin: 0;
+    min-width: 0;
   }
 
-  input {
+  input,
+  .btn {
+    box-sizing: border-box;
     width: 100%;
     margin: 0;
+    min-height: 2.5em;
   }
 }
 
@@ -227,24 +291,113 @@
   margin: 0.75rem 0;
   list-style: none;
 
-  li {
-    padding-block: 0.5rem;
+  .vsl-managed-key {
+    padding-block: 0.75rem;
     border-bottom: 1px solid var(--primary-low);
   }
 
-  label {
-    align-items: baseline;
+  .vsl-key-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
     overflow-wrap: anywhere;
     cursor: pointer;
   }
 
   small {
+    max-width: 14ch;
     color: var(--primary-medium);
   }
 
-  .vsl-key-preview {
-    display: block;
+  input[type="checkbox"] {
+    margin: 0;
+  }
+}
+
+.vsl-key-texts,
+.vsl-pr-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.vsl-key-texts {
+  margin: 0.5em 0 0;
+  padding-inline-start: 1.65rem;
+  dt {
+    color: var(--primary-medium);
+    font-size: var(--font-down-1);
+  }
+  dd {
+    margin: 0.15em 0 0;
+    overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+}
+
+.vsl-pr-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0;
+  margin: 0 0 1.15rem;
+  list-style: none;
+  li {
+    border-bottom: 2px solid var(--primary-low);
+    padding-bottom: 0.4em;
+    color: var(--primary-medium);
+    font-size: var(--font-down-1);
+    overflow-wrap: anywhere;
+  }
+  [aria-current="step"] {
+    border-color: var(--tertiary);
+    color: var(--primary);
+    font-weight: 600;
+  }
+}
+
+.vsl-pr-links {
+  gap: 0.5rem 1rem;
+}
+.vsl-pr-destination {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  code {
+    white-space: normal;
+  }
+  strong {
+    font-size: var(--font-down-1);
+  }
+}
+.vsl-pr-files {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    padding-block: 0.5rem;
+    border-top: 1px solid var(--primary-low);
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+  span {
+    color: var(--primary-medium);
+  }
+}
+
+@container (width < 27rem) {
+  .vsl-pr-fields,
+  .vsl-key-texts {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -552,7 +705,7 @@
 
 .vsl-workspace-summary {
   gap: 0.6rem 1rem;
-  margin: 0 0 1.2rem;
+  margin: 0;
 }
 
 .vsl-workspace-summary .vsl-progress {
@@ -661,6 +814,15 @@
 }
 
 @container vsl-page (width <= 700px) {
+  .vsl-workspace-head,
+  .vsl-workspace-commands {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vsl-workspace-commands .vsl-ai-controls {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
   .vsl-mod-row {
     grid-template-columns: 48px minmax(0, 1fr) auto;
     gap: 0.3rem 0.65rem;

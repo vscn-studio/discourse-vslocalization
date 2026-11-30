@@ -92,8 +92,6 @@ RAILS_ENV=development bundle exec rake db:migrate
 
 社区模型默认仅用于逐条翻译与校对。个人 AI 可以用于逐条和批量翻译。批量任务的发起者或站点管理员可以点击「停止批量翻译」。已保存的草稿和修订历史会保留，正在请求的译文即使随后返回也会丢弃。点击「继续翻译未译词条」可处理剩余词条。
 
-工作区顶部的「推送」按钮为 GitHub Pull Request 预留，当前处于禁用状态。
-
 ### 英译简中配置示例
 
 | 站点设置 | 填入的内容 |
@@ -104,6 +102,24 @@ RAILS_ENV=development bundle exec rake db:migrate
 把文件正文填入对应设置。每次翻译请求都会发送这两项设置的全文。模型上下文较小时，可只选术语表中相关的主题段落。方括注记用于辨义，例如矿石 `bauxite` 是“铝土矿”，加工后的 `crushed bauxite` 是“粉碎的铝土矿”。
 
 提示词也包含游戏格式的示例，如 `Temperature: {0:0.#}°C` 译为 `温度：{0:0.#}°C`。术语依据汉化包的分类词表、本体和模组语言文件整理。[复古物语译名标准化](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
+
+## 向汉化包提交 PR
+
+协作页顶部显示模组、语言方向和确认进度。常用的保存、确认和 AI 操作位于进度下方。「项目工具」中可以导入文件、添加语言键、管理新增键或删除项目，具体操作取决于用户权限。
+
+**管理员配置**
+
+1. 在 Discourse 配置 GitHub 登录的 Client ID 和 Client Secret，并开启 `enable_github_logins`。
+2. 在 GitHub 注册用于推送的 GitHub App，允许 **Any account** 安装，仓库权限 **Contents** 选择 **Read and write**。本流程使用安装令牌，可关闭 Webhook。
+3. 在论坛后台填写 `vslocalization_github_app_slug`（App 主页 URL 最后一段）、`vslocalization_github_app_id`（数字 App ID）和 `vslocalization_github_private_key`（生成的完整 PEM 私钥）。
+
+**玩家操作**
+
+1. 在论坛「偏好设置 → 账户」关联 GitHub。打开协作页的「推送 PR」，使用向导中的链接创建个人 Fork 并授权 GitHub App 访问该 Fork。填入已关联的用户名和实际仓库名，点击「验证我的 Fork」。验证成功后会记住仓库名。
+2. 核对 `projects/assets` 下的模组目录名和目标**模组版本**。若需追加署名，可填入实际译者姓名。点击「预览变更」，检查目标仓库、文件路径和改动数量。
+3. 点击「提交到我的 Fork」，再点击「前往 GitHub 创建 PR」。在 GitHub 核对差异并提交。目标为 `vscn-studio/VintageStory-Chinese-Language-Package` 的 `main`。[汉化包贡献指南](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package/blob/main/CONTRIBUTING.md)
+
+每次提交从上游 `main` 建立独立分支。插件仅合并已纳入且已确认的简体中文键，按资源域写入 `projects/assets/<模组目录>/<模组版本>/<资源域>/lang/zh-cn.json`。其他键和原有译者署名会保留。预览后内容变化时需要重新预览，相同变更可重用已准备的分支。
 
 ## 运行测试
 

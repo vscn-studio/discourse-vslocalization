@@ -5,6 +5,7 @@ import { action } from "@ember/object";
 import { trackedMap, trackedSet } from "@ember/reactive/collections";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
+import DMenu from "discourse/float-kit/components/d-menu";
 import { ajax } from "discourse/lib/ajax";
 import { extractError, popupAjaxError } from "discourse/lib/ajax-error";
 import { eq, or } from "discourse/truth-helpers";
@@ -13,6 +14,7 @@ import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
 import VslAddEntry from "./modal/vsl-add-entry";
 import VslAddedKeys from "./modal/vsl-added-keys";
+import VslGithubPr from "./modal/vsl-github-pr";
 import VslImportFile from "./modal/vsl-import-file";
 import VslAiBatch from "./vsl-ai-batch";
 import VslEntry from "./vsl-entry";
@@ -130,6 +132,17 @@ export default class VslWorkspace extends Component {
     });
   }
 
+  @action
+  async runTool(close, tool) {
+    await close({ focusTrigger: false });
+    return tool();
+  }
+
+  @action
+  pushPr() {
+    this.modal.show(VslGithubPr, { model: { project: this.project } });
+  }
+
   get project() {
     return this.args.data.project;
   }
@@ -211,9 +224,25 @@ export default class VslWorkspace extends Component {
     <section class="vsl-page vsl-workspace">
       <LinkTo class="vsl-back" @route="l10n">{{dIcon "chevron-left"}}
         {{i18n "vsl.sidebar"}}</LinkTo>
-      <div class="vsl-toolbar">
-        <h1>{{this.project.name}}</h1>
-        <div class="vsl-actions vsl-end">
+      <header class="vsl-workspace-head">
+        <div class="vsl-workspace-identity">
+          <h1>{{this.project.name}}</h1>
+          <div class="vsl-workspace-summary">
+            <code>{{this.project.mod_id}}</code>
+            <span>{{this.project.source_language}}
+              →
+              {{this.project.target_language}}</span>
+            <div class="vsl-workspace-progress">
+              <VslProgress @project={{this.project}} />
+              <span>{{i18n
+                  "vsl.confirmed_of"
+                  done=this.project.confirmed
+                  total=this.project.total
+                }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="vsl-project-actions">
           {{#unless this.currentUser}}
             <LinkTo class="btn btn-primary" @route="login">{{i18n
                 "vsl.login_to_join"
@@ -221,68 +250,100 @@ export default class VslWorkspace extends Component {
           {{/unless}}
           {{#if @data.can_edit}}
             <DButton
-              class="btn-default"
-              @action={{this.importFile}}
-              @icon="file-import"
-              @label="vsl.import_file"
-            />
-            <DButton
-              class="btn-default"
-              @action={{this.addEntry}}
-              @icon="plus"
-              @label="vsl.add_key"
-            />{{/if}}
-          {{#if @data.can_manage_keys}}
-            <DButton
-              class="btn-default"
-              @action={{this.manageKeys}}
-              @icon="list-check"
-              @label="vsl.manage_keys"
-            />
-          {{/if}}
-          <span title={{i18n "vsl.push_pending"}}><DButton
-              class="btn-default"
-              @disabled={{true}}
+              class="btn-primary"
               @icon="cloud-arrow-up"
               @label="vsl.push"
-              @title="vsl.push_pending"
-            /></span>
-          {{#if @data.can_delete}}
-            <DButton
-              class="btn-flat btn-danger"
-              @action={{this.deleteProject}}
-              @icon="trash-can"
-              @ariaLabel="vsl.delete_project"
-              @title="vsl.delete_project"
+              @action={{this.pushPr}}
             />
+            <DMenu
+              @identifier="vsl-project-tools"
+              @icon="ellipsis"
+              @label={{i18n "vsl.project_tools"}}
+              @triggerClass="btn-default"
+              @placement="bottom-end"
+              @interactive={{true}}
+              @autofocus={{true}}
+            >
+              <:content as |menu|>
+                <div class="vsl-tools-menu">
+                  <DButton
+                    class="btn-flat"
+                    @action={{fn this.runTool menu.close this.importFile}}
+                    @icon="file-import"
+                    @label="vsl.import_file"
+                  />
+                  <DButton
+                    class="btn-flat"
+                    @action={{fn this.runTool menu.close this.addEntry}}
+                    @icon="plus"
+                    @label="vsl.add_key"
+                  />
+                  {{#if @data.can_manage_keys}}
+                    <DButton
+                      class="btn-flat"
+                      @action={{fn this.runTool menu.close this.manageKeys}}
+                      @icon="list-check"
+                      @label="vsl.manage_keys"
+                    />
+                  {{/if}}
+                  {{#if @data.can_delete}}
+                    <DButton
+                      class="btn-flat btn-danger"
+                      @action={{fn this.runTool menu.close this.deleteProject}}
+                      @icon="trash-can"
+                      @label="vsl.delete_project"
+                    />
+                  {{/if}}
+                </div>
+              </:content>
+            </DMenu>
           {{/if}}
         </div>
-      </div>
-      {{#if @data.can_edit}}
-        <div class="vsl-actions vsl-bulk-actions">
-          <DButton
-            class="btn-default"
-            @icon="floppy-disk"
-            @label="vsl.save_all"
-            @title="vsl.save_all_hint"
-            @disabled={{or
-              this.editsBusy
-              (unless this.dirtyDrafts.length true)
-            }}
-            @isLoading={{eq this.bulkMode "save"}}
-            @action={{fn this.bulk "save"}}
-          />
-          <DButton
-            class="btn-primary"
-            @icon="check"
-            @label="vsl.confirm_all"
-            @title="vsl.confirm_all_hint"
-            @disabled={{or this.editsBusy this.nothingToConfirm}}
-            @isLoading={{eq this.bulkMode "confirm"}}
-            @action={{fn this.bulk "confirm"}}
-          />
-          {{#if this.notice}}<span role="status">{{this.notice}}</span>{{/if}}
+      </header>
+      {{#if (or @data.can_edit @data.ai_batch)}}
+        <div class="vsl-workspace-commands">
+          {{#if @data.can_edit}}
+            <div class="vsl-actions vsl-bulk-actions">
+              <DButton
+                class="btn-default"
+                @icon="floppy-disk"
+                @label="vsl.save_all"
+                @title="vsl.save_all_hint"
+                @disabled={{or
+                  this.editsBusy
+                  (unless this.dirtyDrafts.length true)
+                }}
+                @isLoading={{eq this.bulkMode "save"}}
+                @action={{fn this.bulk "save"}}
+              />
+              <DButton
+                class="btn-primary"
+                @icon="check"
+                @label="vsl.confirm_all"
+                @title="vsl.confirm_all_hint"
+                @disabled={{or this.editsBusy this.nothingToConfirm}}
+                @isLoading={{eq this.bulkMode "confirm"}}
+                @action={{fn this.bulk "confirm"}}
+              />
+            </div>
+          {{/if}}
+          {{#each (array this.project) key="id" as |project|}}
+            <VslAiBatch
+              @project={{project}}
+              @initial={{@data.ai_batch}}
+              @canEdit={{@data.can_edit}}
+              @enabled={{@data.ai_batch_enabled}}
+              @disabledReason={{@data.ai_batch_disabled_reason}}
+              @refresh={{this.refresh}}
+            />
+          {{/each}}
         </div>
+      {{/if}}
+      {{#if @data.can_edit}}
+        {{#if this.notice}}<p
+            class="vsl-notice"
+            role="status"
+          >{{this.notice}}</p>{{/if}}
         {{#if this.bulkError}}<p
             class="vsl-error"
             role="alert"
@@ -308,31 +369,9 @@ export default class VslWorkspace extends Component {
           </div>
         {{/each}}
       {{/if}}
-      <div class="vsl-workspace-summary">
-        <code>{{this.project.mod_id}}</code><span
-        >{{this.project.source_language}}
-          →
-          {{this.project.target_language}}</span>
-        <VslProgress @project={{this.project}} />
-        <span>{{i18n
-            "vsl.confirmed_of"
-            done=this.project.confirmed
-            total=this.project.total
-          }}</span>
-      </div>
       {{#if this.importMessage}}
         <div class="vsl-notice" role="status">{{this.importMessage}}</div>
       {{/if}}
-      {{#each (array this.project) key="id" as |project|}}
-        <VslAiBatch
-          @project={{project}}
-          @initial={{@data.ai_batch}}
-          @canEdit={{@data.can_edit}}
-          @enabled={{@data.ai_batch_enabled}}
-          @disabledReason={{@data.ai_batch_disabled_reason}}
-          @refresh={{this.refresh}}
-        />
-      {{/each}}
       <VslFilters
         @filters={{@data.filters}}
         @workspace={{true}}

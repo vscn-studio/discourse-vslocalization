@@ -95,9 +95,9 @@ export default class VslAddedKeys extends Component {
   <template>
     <DModal @title={{i18n "vsl.manage_keys"}} @closeModal={{@closeModal}}>
       <:body>
-        <section {{didInsert this.open}}>
+        <section class="vsl-key-manager" {{didInsert this.open}}>
           <form class="vsl-key-search" {{on "submit" this.search}}>
-            <label>{{i18n "vsl.added_by"}}
+            <label><span>{{i18n "vsl.added_by"}}</span>
               <input
                 type="search"
                 class="form-kit__control-input"
@@ -123,8 +123,8 @@ export default class VslAddedKeys extends Component {
               <legend>{{i18n "vsl.included_keys"}}</legend>
               <ul class="vsl-added-keys">
                 {{#each this.data.items key="id" as |item|}}
-                  <li>
-                    <label>
+                  <li class="vsl-managed-key">
+                    <label class="vsl-key-heading">
                       <input
                         type="checkbox"
                         checked={{item.included}}
@@ -133,18 +133,19 @@ export default class VslAddedKeys extends Component {
                         title={{i18n "vsl.include_key" key=item.key}}
                         {{on "change" (fn this.toggle item)}}
                       />
-                      <span><code>{{item.key}}</code>
-                        <small>{{if
-                            item.added_by
-                            item.added_by
-                            (i18n "vsl.deleted_user")
-                          }}</small>
-                        <span class="vsl-key-preview">{{item.source}}</span>
-                        {{#if item.target}}<span
-                            class="vsl-key-preview"
-                          >{{item.target}}</span>{{/if}}
-                      </span>
+                      <code>{{item.key}}</code>
+                      <small>{{if
+                          item.added_by
+                          item.added_by
+                          (i18n "vsl.deleted_user")
+                        }}</small>
                     </label>
+                    <dl class="vsl-key-texts">
+                      {{#if item.source}}<div><dt>{{i18n "vsl.source"}}</dt><dd
+                          >{{item.source}}</dd></div>{{/if}}
+                      {{#if item.target}}<div><dt>{{i18n "vsl.target"}}</dt><dd
+                          >{{item.target}}</dd></div>{{/if}}
+                    </dl>
                   </li>
                 {{else}}
                   <li class="vsl-empty">{{i18n "vsl.no_added_keys"}}</li>

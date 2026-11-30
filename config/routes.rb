@@ -15,6 +15,10 @@ DiscourseVsLocalization::Engine.routes.draw do
   get "/:project_id" => "projects#page", :constraints => { project_id: /\d+/ }
   scope "/:project_id", constraints: { project_id: /\d+/ } do
     get "/entries" => "projects#workspace"
+    get "/github-pr" => "github_prs#show"
+    post "/github-pr/verify" => "github_prs#verify"
+    post "/github-pr/preview" => "github_prs#preview"
+    post "/github-pr/publish" => "github_prs#publish"
     get "/ai-batch" => "projects#ai_batch"
     post "/ai-batch" => "projects#start_ai_batch"
     post "/ai-batch/recover" => "projects#recover_ai_batch"
