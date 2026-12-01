@@ -85,12 +85,7 @@ module ::DiscourseVsLocalization
     end
 
     def add_json(bytes, name, domain, field)
-      data = bytes.force_encoding(Encoding::UTF_8)
-      raise JSON::ParserError unless data.valid_encoding?
-      strings =
-        JSON.parse(data.delete_prefix("\uFEFF"), allow_trailing_comma: true, allow_comments: true)
-      raise JSON::ParserError unless strings.is_a?(Hash)
-      strings.each do |key, value|
+      LanguageFile.parse(bytes).each do |key, value|
         raise JSON::ParserError unless key.valid_encoding? && !key.include?("\0")
         raise JSON::ParserError if value.is_a?(String) && !value.valid_encoding?
         next unless key.present? && value.is_a?(String) && value.present?

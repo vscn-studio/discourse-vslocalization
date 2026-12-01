@@ -12,10 +12,10 @@ module ::DiscourseVsLocalization
 
     def initialize(project, fork, directory:, version:, authors:)
       @project, @fork = project, fork
-      @directory, @version = directory, version
+      @directory = project.base_game? ? "game" : directory
+      @version = version
       raise GithubFork::Error, "language" unless project.target_language == "zh-cn"
-      raise GithubFork::Error, "path" unless [directory, version, project.mod_id].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
-      raise GithubFork::Error, "reserved_domain" if project.mod_id.casecmp?("game")
+      raise GithubFork::Error, "path" unless [@directory, version, project.mod_id].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
       raise GithubFork::Error, "authors" unless authors.is_a?(String) && authors.size <= 500 && !authors.match?(/[[:cntrl:]]/)
       @authors = names(authors)
     end
@@ -98,22 +98,25 @@ module ::DiscourseVsLocalization
     end
 
     def merge_translations(rows)
-      root = "projects/assets/#{@directory}/#{@version}"
+      game = @project.base_game?
+      root = game ? "projects/game/#{@version}/assets" : "projects/assets/#{@directory}/#{@version}"
       translations = {}
       matched = Set.new
       existing = {}
       updates = Hash.new { |h, domain| h[domain] = {} }
       rows.each do |key, target, _|
-        domain, _, local = key.partition(":")
-        raise GithubFork::Error, "domain" unless SEGMENT.match?(domain) && local.present?
+        unless game
+          domain, _, local = key.partition(":")
+          raise GithubFork::Error, "domain" unless SEGMENT.match?(domain) && local.present?
+        end
         translations[key] = target
       end
-      upstream_domains(root).each do |domain|
+      domains = game ? ["game"] : upstream_domains(root)
+      domains.each do |domain|
         text = read_file("#{root}/#{domain}/lang/zh-cn.json")
         next unless text
-        raise GithubFork::Error, "reserved_domain" if domain.casecmp?("game")
-        values = JSON.parse(text.delete_prefix("\uFEFF"))
-        raise GithubFork::Error, "file" unless values.is_a?(Hash)
+        raise GithubFork::Error, "reserved_domain" if !game && domain.casecmp?("game")
+        values = LanguageFile.parse(text)
         existing[domain] = [text, values]
         # A mod's own dictionary can contain qualified game: keys as well as local keys.
         values.each_key do |stored|

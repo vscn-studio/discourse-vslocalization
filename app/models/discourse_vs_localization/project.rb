@@ -14,7 +14,7 @@ module ::DiscourseVsLocalization
     validate do
       errors.add(:base, I18n.t("vsl.same_language")) if source_language == target_language
     end
-    before_create { self.metadata = ModMetadata.from_library(mod_id) || metadata if metadata.blank? }
+    before_create { self.metadata = ModMetadata.from_library(mod_id) || metadata if metadata.blank? && !base_game? }
     after_create_commit :request_missing_metadata
 
     def self.editable_by?(user)
@@ -33,13 +33,17 @@ module ::DiscourseVsLocalization
       Project.editable_by?(user) && (creator_id == user.id || Project.deletable_by?(user))
     end
 
+    def base_game?
+      mod_id == "game"
+    end
+
     def summary
       request_missing_metadata
       {
         id: id,
         mod_id: mod_id,
-        name: metadata["name"].presence || mod_id,
-        metadata: metadata,
+        name: base_game? ? I18n.t("vsl.base_game") : (metadata["name"].presence || mod_id),
+        metadata: base_game? ? {} : metadata,
         source_language: source_language,
         target_language: target_language,
         import_state: import_state,
@@ -55,6 +59,7 @@ module ::DiscourseVsLocalization
     private
 
     def request_missing_metadata
+      return if base_game?
       return if metadata["official_url"].present? && metadata["name"].present? &&
         metadata.key?("logo") && metadata.key?("author")
       # Coalesce page visits for older projects with missing data and unlisted mod IDs.

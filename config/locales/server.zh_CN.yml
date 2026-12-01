@@ -14,6 +14,7 @@ zh_CN:
     vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
     vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
   vsl:
+    base_game: "复古物语本体"
     github_errors:
       login: "请先启用站点 GitHub 登录，并在个人账户设置中关联 GitHub。"
       setup: "请管理员核对 GitHub App 的短名、App ID 和 PEM 私钥。"
@@ -26,7 +27,7 @@ zh_CN:
       authors: "请在一行内填写译者署名，最多 500 个字符。"
       empty: "请先确认至少一个已纳入项目的译文。"
       domain: "已确认键包含无效的资源域或空键名，请核对后重试。"
-      reserved_domain: "汉化包将 game/lang/zh-cn.json 留给游戏本体。请核对项目的模组 ID。若目标版本已有这份模组译文，请先将它合并到实际模组的词典，并保留 game: 键名前缀。"
+      reserved_domain: "该模组版本的 game/lang/zh-cn.json 与游戏本体冲突。请将其中的译文合并到模组自己的词典，并保留 game: 键名前缀。"
       file: "目标路径存在不支持的内容、无效的 JSON 或过大的文件，请检查上游文件。"
       stale: "译文或上游版本已变更，请重新预览。"
       unchanged: "已确认的内容与上游一致。"

@@ -9,7 +9,8 @@ module ::DiscourseVsLocalization
     scope :included, -> { where(included: true) }
 
     MAX_TEXT = 65_535
-    validates :key, presence: true, length: { maximum: 512 }, format: { without: /[[:cntrl:]]/ }
+    # Some original keys are whole tooltip lines, including their line ending.
+    validates :key, presence: true, length: { maximum: 512 }, format: { without: /[[:cntrl:]&&[^\t\r\n]]/ }
     validates :source, :target, length: { maximum: MAX_TEXT }, format: { without: /\x00/ }
     validate do
       errors.add(:base, I18n.t("vsl.empty_entry")) if source.blank? && target.blank?

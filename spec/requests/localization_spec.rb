@@ -178,6 +178,40 @@ RSpec.describe "Vintage Story localization" do
     Rack::Test::UploadedFile.new(StringIO.new(bytes), type, true, original_filename: name)
   end
 
+  it "imports original base-game labels, duplicate keys and trailing commas through the create form" do
+    sign_in(user)
+    expect(DiscourseVsLocalization::ModMetadata).not_to receive(:from_library)
+    expect(Jobs).not_to receive(:enqueue).with(:vsl_fetch_mod_metadata, any_args)
+    data = <<~'JSON'
+      {
+        "item-blade-short-ruined": "Earlier",
+        "When eaten: {0} sat\n": "When eaten: {0} sat\n",
+        "Contents:": "Contents:",
+        "item-blade-short-ruined": "Later",
+        "empty": "",
+      }
+    JSON
+    post "/l10n/projects.json", params: { mod_id: "Game", file: upload("en.json", data) }
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body.fetch("project")).to include(
+      "name" => I18n.t("vsl.base_game"), "total" => 3, "translated" => 0
+    )
+    game = projects.find_by!(mod_id: "game")
+    expect(game.entries.pluck(:key, :source).to_h).to eq(
+      "game:item-blade-short-ruined" => "Later", "Contents:" => "Contents:",
+      "When eaten: {0} sat\n" => "When eaten: {0} sat\n"
+    )
+    post "/l10n/#{game.id}/import.json", params: { file: upload("en.json", data) }
+    expect(response.parsed_body.fetch("result")).to eq("added" => 0, "updated" => 0, "skipped" => 3)
+    %w[[] {broken}].each do |invalid|
+      post "/l10n/#{game.id}/import.json", params: { file: upload("en.json", invalid) }
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+    post "/l10n/#{game.id}/import.json", params: { file: upload("en.json", "{\"bad\":\"\xff\"}".b) }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(game.entries.count).to eq(3)
+  end
+
   it "stops an in-flight batch if AI is disabled before a suggestion is saved" do
     sign_in(user)
     project = projects.create!(mod_id: "example", creator: user, source_language: "en", target_language: "zh-cn")

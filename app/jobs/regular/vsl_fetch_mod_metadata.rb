@@ -7,7 +7,7 @@ module ::Jobs
     def execute(args)
       return unless SiteSetting.vslocalization_enabled
       project = ::DiscourseVsLocalization::Project.find_by(id: args[:project_id])
-      return unless project
+      return if !project || project.base_game?
       cached = ::DiscourseVsLocalization::ModMetadata.from_library(project.mod_id)
       if cached
         project.update_column(:metadata, cached)

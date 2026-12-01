@@ -216,10 +216,58 @@ RSpec.describe "Localization pull request publishing" do
     expect(response.parsed_body["code"]).to eq("reserved_domain")
     expect(a_request(:post, api("repos/#{fork}/git/blobs"))).not_to have_been_made
 
-    files.clear
+  end
+
+  it "publishes the base-game dictionary and credits only under the selected game version" do
+    account
+    sign_in(owner)
+    stub_connection
+    stub_upstream
     project.update!(mod_id: "game")
-    post "#{url}/preview.json", params: params_for_pr
-    expect(response.parsed_body["code"]).to eq("reserved_domain")
+    version = "1.23.0-pre.2"
+    root = "projects/game/#{version}/assets/game"
+    language = "#{root}/lang/zh-cn.json"
+    files[language] = %q({"Contents:":"旧","keep":"保留","Contents:":"后值",})
+    files["#{root}/README.txt"] = "Old\n"
+    translate("Contents:", "内容：")
+    translate("stone", "石头")
+    translate("game:qualified", "新")
+    translate("draft", "草稿", confirmed: false)
+    # Legacy English labels contain colons and line endings as part of the actual lookup key.
+    literal = "When eaten: {0} sat\n"
+    project.entries.create!(key: literal, source: literal, target: "食用后：{0}\n", confirmed: true)
+    params = params_for_pr.except(:directory).merge(version: version)
+    get "#{url}.json"
+    expect(response.parsed_body).to include("directory" => "game", "version" => nil)
+    post "#{url}/preview.json", params: params
+    expect(response.parsed_body.fetch("files")).to contain_exactly(
+      { "path" => language, "changed" => 4 }, { "path" => "#{root}/README.txt", "changed" => 1 }
+    )
+    digest = response.parsed_body.fetch("digest")
+    branch = "vsl-game-#{digest.first(16)}"
+    stub_request(:get, api("repos/#{fork}/git/ref/heads/#{branch}")).to_return(json_response({}, 404))
+    stub_request(:post, api("repos/#{fork}/git/blobs")).to_return do |req|
+      value = Base64.strict_decode64(JSON.parse(req.body).fetch("content")).force_encoding(Encoding::UTF_8)
+      sha = Digest::SHA1.hexdigest(value)
+      writes[sha] = value
+      json_response({ sha: sha }, 201)
+    end
+    stub_request(:post, api("repos/#{fork}/git/trees")).to_return do |req|
+      paths = JSON.parse(req.body).fetch("tree").to_h { |row| [row.fetch("path"), writes.fetch(row.fetch("sha"))] }
+      expect(paths.keys).to contain_exactly(language, "#{root}/README.txt")
+      expect(paths.fetch("#{root}/README.txt")).to eq("Old、New\n")
+      expect(JSON.parse(paths.fetch(language))).to eq(
+        "Contents:" => "内容：", "keep" => "保留", "stone" => "石头", "game:qualified" => "新",
+        literal => "食用后：{0}\n"
+      )
+      json_response({ sha: tree }, 201)
+    end
+    stub_request(:post, api("repos/#{fork}/git/commits")).to_return(json_response({ sha: commit }, 201))
+    stub_request(:post, api("repos/#{fork}/git/refs")).to_return(json_response({ object: { sha: commit } }, 201))
+    post "#{url}/publish.json", params: params.merge(digest: digest)
+    expect(response.parsed_body.fetch("branch")).to eq(branch)
+    post "#{url}/preview.json", params: params.merge(version: "../outside")
+    expect(response.parsed_body["code"]).to eq("path")
   end
 
   it "reports no differences, invalid upstream files and GitHub rate limits" do

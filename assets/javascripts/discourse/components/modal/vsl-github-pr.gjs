@@ -35,6 +35,10 @@ export default class VslGithubPr extends Component {
     return "/l10n/" + this.args.model.project.id + "/github-pr";
   }
 
+  get baseGame() {
+    return this.args.model.project.mod_id === "game";
+  }
+
   get prerequisite() {
     if (!this.settings.login_enabled) {
       return "vsl.pr.login_disabled";
@@ -218,16 +222,20 @@ export default class VslGithubPr extends Component {
                       }}</strong>
                     <code>{{this.fork}}</code></p>
                   <div class="vsl-pr-fields">
-                    <label><span>{{i18n "vsl.pr.directory"}}</span><input
-                        class="form-kit__control-input"
-                        required
-                        maxlength="100"
-                        name="directory"
-                        value={{this.directory}}
-                        disabled={{this.busy}}
-                        {{on "input" (fn this.edit "directory")}}
-                      /></label>
-                    <label><span>{{i18n "vsl.pr.version"}}</span><input
+                    {{#unless this.baseGame}}
+                      <label><span>{{i18n "vsl.pr.directory"}}</span><input
+                          class="form-kit__control-input"
+                          required
+                          maxlength="100"
+                          name="directory"
+                          value={{this.directory}}
+                          disabled={{this.busy}}
+                          {{on "input" (fn this.edit "directory")}}
+                        /></label>
+                    {{/unless}}
+                    <label><span>{{i18n
+                          (if this.baseGame "vsl.pr.game_version" "vsl.pr.version")
+                        }}</span><input
                         class="form-kit__control-input"
                         required
                         maxlength="100"

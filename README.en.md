@@ -9,7 +9,7 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 ## Contribute a translation
 
 1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Project rows show the cover, author and progress. The mod name and **Official mod page** open its Vintage Story ModDB page. In **Contributors**, select an avatar to view votes, revisions, projects and AI usage. Select the contributor’s name to open their forum profile.
-2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
+2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. For the base game, enter `game` and select `assets/game/lang/en.json` from the game installation. You can import an existing `zh-cn.json` separately in the workspace. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
 3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
 
@@ -123,6 +123,8 @@ The workspace header shows the project, languages and confirmation progress. Sav
 The plugin builds a separate branch from upstream `main` and merges included, confirmed Simplified Chinese translations. Existing keys keep their location and spelling in that version's upstream dictionaries. New keys go into `projects/assets/<mod-directory>/<mod-version>/<actual-mod-id>/lang/zh-cn.json`. For example, Alchemy's `game:incontainer-item-potionportion-archer-weak` keeps its full name in `alchemy/lang/zh-cn.json`. The package reserves `assets/game/lang/zh-cn.json` for the base game. Other keys and existing credits are preserved. Changed previews must be refreshed. Retrying the same changes reuses the prepared branch.
 
 An explicit prefix for the mod's own namespace is also preserved. Older projects can reimport the original language files to recover that spelling before submitting to a new version directory.
+
+For the `game` project, enter the target game version in the PR wizard, for example `1.23.0-pre.2`. Confirmed translations merge into `projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json`, with credits in the same version's `assets/game/README.txt`. You can update individual entries in an existing version. Prepare a complete Chinese dictionary when submitting a new game version for the first time.
 
 ## Run the tests
 

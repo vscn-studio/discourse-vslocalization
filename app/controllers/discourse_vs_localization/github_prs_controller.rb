@@ -6,7 +6,7 @@ module ::DiscourseVsLocalization
 
     def show
       render json: GithubFork.new(current_user).settings.merge(
-        directory: project.mod_id, version: project.metadata["release"]
+        directory: project.mod_id, version: project.base_game? ? nil : project.metadata["release"]
       )
     end
 
