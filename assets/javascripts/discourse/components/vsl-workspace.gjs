@@ -1,6 +1,7 @@
 import Component from "@glimmer/component";
 import { tracked } from "@glimmer/tracking";
 import { array, fn } from "@ember/helper";
+import { on } from "@ember/modifier";
 import { action } from "@ember/object";
 import { trackedMap, trackedSet } from "@ember/reactive/collections";
 import { LinkTo } from "@ember/routing";
@@ -14,6 +15,7 @@ import dIcon from "discourse/ui-kit/helpers/d-icon";
 import { i18n } from "discourse-i18n";
 import VslAddEntry from "./modal/vsl-add-entry";
 import VslAddedKeys from "./modal/vsl-added-keys";
+import VslCreateProject from "./modal/vsl-create-project";
 import VslGithubPr from "./modal/vsl-github-pr";
 import VslRepositorySync from "./modal/vsl-repository-sync";
 import VslImportFile from "./modal/vsl-import-file";
@@ -33,6 +35,7 @@ export default class VslWorkspace extends Component {
   @tracked bulkMode;
   @tracked notice;
   @tracked bulkError;
+  @tracked pushing = false;
   drafts = trackedMap();
   busyEntries = trackedSet();
 
@@ -149,6 +152,41 @@ export default class VslWorkspace extends Component {
     return this.args.data.project;
   }
 
+  @action
+  selectVersion(event) {
+    const id = Number(event.target.value);
+    const open = () => this.router.transitionTo("l10n-project", id, { queryParams: { q: "", state: "", page: 1 } });
+    if (this.dirtyDrafts.length) {
+      event.target.value = String(this.project.id);
+      this.dialog.confirm({ message: i18n("vsl.switch_unsaved"), didConfirm: open });
+    } else {
+      open();
+    }
+  }
+
+  @action
+  confirmVersion() {
+    this.modal.show(VslCreateProject, { model: { project: this.project, refresh: this.refresh } });
+  }
+
+  @action
+  async pushVersion() {
+    if (this.pushing) {
+      return;
+    }
+    this.pushing = true;
+    this.notice = this.bulkError = null;
+    try {
+      const result = await ajax("/l10n/" + this.project.id + "/repository-sync/push.json", { type: "POST" });
+      this.notice = i18n("vsl.sync." + result.status, { version: this.project.version });
+      await this.refresh();
+    } catch (error) {
+      this.bulkError = extractError(error);
+    } finally {
+      this.pushing = false;
+    }
+  }
+
   get importMessage() {
     if (this.lastImport?.id === this.project.id) {
       return i18n("vsl.import_result", this.lastImport.result);
@@ -194,7 +232,7 @@ export default class VslWorkspace extends Component {
     const project = this.project;
     this.dialog.deleteConfirm({
       message: i18n("vsl.confirm_delete_project", {
-        mod: project.mod_id,
+        mod: [project.mod_id, project.version].filter(Boolean).join(" "),
         total: project.total,
       }),
       didConfirm: async () => {
@@ -231,6 +269,19 @@ export default class VslWorkspace extends Component {
           <h1>{{this.project.name}}</h1>
           <div class="vsl-workspace-summary">
             <code>{{this.project.mod_id}}</code>
+            <label class="vsl-version-select">
+              <span>{{i18n "vsl.project_version"}}</span>
+              <select class="form-kit__control-input" disabled={{or this.editsBusy this.pushing}} {{on "change" this.selectVersion}}>
+                {{#each @data.versions as |item|}}
+                  <option value={{item.id}} selected={{eq item.id this.project.id}}>{{if item.version item.version (i18n "vsl.unknown_version")}}</option>
+                {{/each}}
+              </select>
+            </label>
+            {{#unless this.project.version}}
+              {{#if @data.can_manage_keys}}
+                <DButton class="btn-default" @icon="check" @label="vsl.confirm_version" @action={{this.confirmVersion}} />
+              {{/if}}
+            {{/unless}}
             <span>{{this.project.source_language}}
               →
               {{this.project.target_language}}</span>
@@ -251,9 +302,13 @@ export default class VslWorkspace extends Component {
               }}</LinkTo>
           {{/unless}}
           {{#if @data.can_edit}}
+            {{#if @data.can_push}}
+              <DButton class="btn-primary" @icon="cloud-arrow-up" @label="vsl.sync.push_now"
+                @isLoading={{this.pushing}} @disabled={{or this.editsBusy this.pushing}} @action={{this.pushVersion}} />
+            {{/if}}
             <DButton
-              class="btn-primary"
-              @icon="cloud-arrow-up"
+              class={{if @data.can_push "btn-default" "btn-primary"}}
+              @icon={{if @data.repository_sync "gear" "cloud-arrow-up"}}
               @label={{if @data.repository_sync
                 (if @data.repository_conflicts "vsl.sync.needs_review" "vsl.sync.title")
                 "vsl.push"

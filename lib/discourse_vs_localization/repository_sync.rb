@@ -15,9 +15,13 @@ module ::DiscourseVsLocalization
       @repo = repo
     end
 
-    def run
+    def run(project_id: nil)
       return unless self.class.enabled?
-      RepositoryBinding.exclusive { synchronize }
+      result = nil
+      locked = RepositoryBinding.exclusive do
+        result = project_id ? push_version(project_id) : synchronize
+      end
+      locked ? result : { error: "busy" }
     rescue GithubRepository::MissingResource => e
       record_error(e.code, resource: e.resource)
     rescue GithubFork::Error => e
@@ -36,6 +40,25 @@ module ::DiscourseVsLocalization
 
     private
 
+    def push_version(project_id)
+      binding = RepositoryBinding.find_by(project_id: project_id)
+      return { error: "unbound" } unless binding
+      head = @repo.head
+      recover_push(head)
+      binding.reload
+      change = sync_binding(binding, head, @repo.files(head), publish: true)
+      return { error: "unbound" } unless RepositoryBinding.exists?(binding.id)
+      binding.reload
+      return { error: binding.last_error } if binding.last_error
+      return { error: "missing" } if binding.missing?
+      return { status: binding.conflicts.any? ? "conflicts" : "unchanged" } unless change
+      commit = publish!(head, [change], Time.current.utc.to_date.iso8601, scheduled: false)
+      { status: "pushed", commit: commit }
+    rescue ActiveRecord::RecordNotFound
+      raise if RepositoryBinding.exists?(project_id: project_id)
+      { error: "unbound" }
+    end
+
     def synchronize
       head = @repo.head
       recover_push(head)
@@ -45,12 +68,15 @@ module ::DiscourseVsLocalization
         PluginStore.get(PLUGIN_NAME, EXPORT_DAY) != day
       discovery = PluginStore.get(PLUGIN_NAME, DISCOVERY) || {}
       bindings = RepositoryBinding.all
-      if discovery["head"] == head && !due && !bindings.where("last_read_commit IS DISTINCT FROM ?", head).exists?
+      pending_mods = Array(discovery["pending_mods"])
+      confirmed_legacy = pending_mods.any? && Project.where(version: nil, mod_id: pending_mods).count < pending_mods.size
+      discover_versions = discovery["head"] != head || !discovery.key?("versions") || confirmed_legacy
+      if !discover_versions && !due && !bindings.where("last_read_commit IS DISTINCT FROM ?", head).exists?
         clear_error
         return
       end
       files = @repo.files(head)
-      discover(files, discovery, head) if discovery["head"] != head
+      discover(files, discovery, head) if discover_versions
       changes = bindings.includes(:project).find_each.filter_map do |binding|
         sync_binding(binding, head, files, publish: due)
       end
@@ -95,7 +121,7 @@ module ::DiscourseVsLocalization
     end
 
     def discover(files, previous, head)
-      found = {}
+      found = Hash.new { |h, key| h[key] = Set.new }
       source = SiteSetting.vslocalization_source_language.downcase.tr("_", "-")
       source = "en" if source == "zh-cn"
       filenames = ["#{source}.json", "zh-cn.json"]
@@ -113,30 +139,40 @@ module ::DiscourseVsLocalization
         end
         next unless /\A[a-z][a-z0-9]{0,63}\z/.match?(mod_id) &&
           [directory, version].all? { |s| GithubExport::SEGMENT.match?(s) }
-        # Compare prerelease numbers numerically. A binding is chosen only on first discovery.
-        number = version.delete_prefix("v").split("+", 2).first
-        rank = [Gem::Version.correct?(number) ? Gem::Version.new(number) : Gem::Version.new(0), version, directory]
-        found[mod_id] = [rank, directory, version] if !found.key?(mod_id) || (rank <=> found[mod_id].first).positive?
+        found[[mod_id, version]] << directory
       end
-      seen = previous.fetch("ids", [])
-      (found.keys - seen).each do |mod_id|
-        _, directory, version = found.fetch(mod_id)
-        next if Project.exists?(mod_id: mod_id)
+      seen = previous.fetch("versions", []).to_set
+      # Carry forward deletions made while discovery tracked whole mods.
+      legacy_mods = Array(previous["ids"]) | Array(previous["pending_mods"])
+      deleted_mods = Array(previous["deleted_mods"]) | (legacy_mods - Project.where(mod_id: legacy_mods).distinct.pluck(:mod_id))
+      unversioned = Project.where(version: nil).pluck(:mod_id).to_set
+      pending_mods = Set.new
+      found.each do |(mod_id, version), directories|
+        key = "#{mod_id}/#{version}"
+        if unversioned.include?(mod_id)
+          pending_mods << mod_id
+          next
+        end
+        next unless directories.one? && seen.add?(key)
+        next if deleted_mods.include?(mod_id)
+        next if Project.exists?(mod_id: mod_id, version: version)
         Project.transaction do
-          project = Project.create!(mod_id: mod_id, source_language: source, target_language: "zh-cn")
-          RepositoryBinding.create!(project: project, directory: directory, version: version)
+          project = Project.create!(mod_id: mod_id, version: version, source_language: source, target_language: "zh-cn")
+          RepositoryBinding.create!(project: project, directory: directories.first, version: version)
         end
       rescue ActiveRecord::RecordNotUnique
-        raise unless Project.exists?(mod_id: mod_id)
+        raise unless Project.exists?(mod_id: mod_id, version: version)
       end
-      PluginStore.set(PLUGIN_NAME, DISCOVERY, { "head" => head, "ids" => seen | found.keys })
+      PluginStore.set(PLUGIN_NAME, DISCOVERY, {
+        "head" => head, "versions" => seen.to_a, "deleted_mods" => deleted_mods, "pending_mods" => pending_mods.to_a
+      })
     end
 
-    def publish!(parent, changes, day)
+    def publish!(parent, changes, day, scheduled: true)
       commit = @repo.prepare_commit(parent, changes, day)
       # GitHub can accept the ref update even when the response never reaches this worker.
       push = {
-        "parent" => parent, "commit" => commit, "day" => day,
+        "parent" => parent, "commit" => commit, "day" => day, "scheduled" => scheduled,
         "blobs" => changes.to_h { |change| [change.fetch(:binding).id.to_s, change.fetch(:blob)] }
       }
       PluginStore.set(PLUGIN_NAME, PENDING_PUSH, push)
@@ -153,6 +189,7 @@ module ::DiscourseVsLocalization
         @repo.advance!(commit)
         finish_push(push)
       end
+      commit
     end
 
     def recover_push(head)
@@ -174,7 +211,7 @@ module ::DiscourseVsLocalization
           last_read_at: Time.current, last_error: nil, updated_at: Time.current
         )
       end
-      PluginStore.set(PLUGIN_NAME, EXPORT_DAY, push.fetch("day"))
+      PluginStore.set(PLUGIN_NAME, EXPORT_DAY, push.fetch("day")) if push.fetch("scheduled", true)
       PluginStore.remove(PLUGIN_NAME, PENDING_PUSH)
     end
 
@@ -182,6 +219,7 @@ module ::DiscourseVsLocalization
       error = resource ? { "code" => code, "resource" => resource } : code
       PluginStore.set(PLUGIN_NAME, ERROR, error)
       Rails.logger.warn(["VS localization repository synchronization", code, resource].compact.join(": "))
+      { error: code, resource: resource }
     end
 
     def clear_error

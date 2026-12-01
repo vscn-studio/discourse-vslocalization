@@ -9,7 +9,7 @@
 ## 参与翻译
 
 1. 从侧栏「模组本地化」打开项目列表。可按模组名称、ID、贡献者或进度筛选，按更新时间、名称或进度排序。卡片显示模组封面、作者和进度，点击模组名称或「官方模组页面」可打开官方 ModDB 详情。「贡献者」中点击头像可查看票数、修订明细、参与项目和 AI 使用情况，点击姓名可打开论坛个人主页。
-2. 点击「创建本地化」，输入游戏内模组 ID，例如 `carryon`。翻译游戏本体时填写 `game`，选择游戏安装目录 `assets/game/lang/en.json`。已有的 `zh-cn.json` 可在协作页另行导入。每个 ID 对应一个项目，不区分大小写。已有项目可直接打开。
+2. 点击「创建本地化」，输入游戏内模组 ID，例如 `carryon`，从模组库发行版下拉框选择版本。未收录的版本可手动输入。翻译本体时填写 `game`，确认游戏版本并选择该版本的 `assets/game/lang/en.json`。每个模组 ID 和版本组合有独立的语言文件、进度及历史。可在协作页顶部切换已有版本。
 3. 创建时可选择文件，也可稍后在协作页点击「导入语言文件」。上传完整模组 ZIP 时，插件读取 `assets/<资源域>/lang/` 下与项目语言匹配的 JSON。也支持仅含 `lang/` 的 ZIP、根目录为语言文件的 ZIP，以及单个 `en.json` 或 `zh-cn.json`。缺省资源域使用项目的模组 ID。
 4. 点击项目右侧的「参与协作」进入编辑页。按键名、原文或译文搜索，在词条右侧选择「保存草稿」或「确认译文」。添加扩展键时可以指定资源域，省略时使用模组 ID，例如输入 `drop-notice` 会得到 `carryon:drop-notice`。
 
@@ -23,7 +23,7 @@
 
 原文和译文可以分次上传。导入会添加新键、补全已有键的空白字段，并在修订历史中记录上传者。重复上传相同内容会跳过已有键。ZIP 最大 128 MiB，单个 JSON 最大 8 MiB。
 
-公开站点的访客可查看项目和历史。已激活、可正常发言的登录用户可创建项目、导入、编辑和确认译文。获授权群组可在协作页点击「删除项目」，确认后永久删除整个项目、语言键和修订历史。该模组 ID 随后可重新创建。
+公开站点的访客可查看项目和历史。模组列表显示每个模组最近更新且符合筛选条件的版本。已激活、可正常发言的登录用户可创建项目、导入、编辑和确认译文。获授权群组可在协作页点击「删除项目」，永久删除当前版本在论坛上的语言键和修订历史。
 
 ### 贡献者与 AI 统计
 
@@ -73,11 +73,14 @@ RAILS_ENV=development bundle exec rake db:migrate
 | 站点设置                                       | 默认值   | 用途                                  |
 | ---------------------------------------------- | -------- | ------------------------------------- |
 | `vslocalization_enabled`                       | `false`  | 启用协作页面、接口和文件导入          |
-| `vslocalization_delete_project_allowed_groups` | `admins` | 可管理用户新增键和删除整个项目的群组 |
+| `vslocalization_project_manager_groups` | `admins` | 可确认旧项目版本、管理新增键及删除版本项目的群组 |
 | `vslocalization_source_language`               | `en`     | 新项目的来源语言                      |
 | `vslocalization_target_language`               | `zh-cn`  | 新项目的目标语言                      |
 | `vslocalization_repository_sync_enabled` | `false` | 自动从汉化包的 `main` 导入，并由机器人每天直接提交已确认译文 |
 | `vslocalization_repository_push_hour_utc` | `0` | 每天写回的 UTC 小时（0 至 23），默认对应北京时间 08:00 |
+| `vslocalization_github_app_slug` | 空 | 手动 Fork 向导使用的 GitHub App 短名 |
+| `vslocalization_github_app_id` | 空 | GitHub App 的数字 ID |
+| `vslocalization_github_private_key` | 空 | GitHub App 的完整 PEM 私钥 |
 | `vslocalization_ai_enabled`                    | `true`   | 社区 AI 和个人 AI 的总开关 |
 | `vslocalization_community_ai_suggestions_enabled` | `true` | 允许「AI 翻译与校对」使用社区模型 |
 | `vslocalization_community_ai_bulk_enabled` | `false` | 允许「一键全部 AI 翻译」使用社区模型 |
@@ -117,21 +120,22 @@ Sidekiq 默认可同时翻译最多 4 组词条，实际并发数取决于可用
 1. 更新插件并运行数据库迁移，确保 Sidekiq 正常运行。
 2. 在 GitHub App 的仓库权限中将 **Contents** 设为 **Read and write**，将 App 安装到 `vscn-studio/VintageStory-Chinese-Language-Package`。如果 `main` 有强制 PR 或其他分支规则，请在适用规则中允许该 App 直接提交。自动同步使用安装令牌，可关闭 Webhook。
 3. 在论坛后台填写 `vslocalization_github_app_id`（数字 App ID）和 `vslocalization_github_private_key`（完整 PEM 私钥），启用 `vslocalization_enabled` 和 `vslocalization_repository_sync_enabled`。需要调整写回时间时，修改 `vslocalization_repository_push_hour_utc`。
-4. 已有站内项目由站点管理员在协作页「仓库同步」里核对目录和版本，点击「保存版本绑定」。尚未收录的新模组也可以先在论坛创建项目、导入语言文件，再绑定要发布的模组版本。
+4. 管理员在「仓库同步」中核对当前版本的目录并保存绑定。升级时，已有绑定的项目沿用其版本，其他旧项目保留数据并显示「待确认版本」。创建者或项目管理者可在协作页顶部确认。旧设置 `vslocalization_delete_project_allowed_groups` 中的群组会迁移到新的项目管理群组设置。
 
 **同步规则**
 
 - 后台每 15 分钟检查一次 `main`。其他来源的 PR 合并后，其原文和译文会在后续轮询中导入，仓库已有的译文视为已确认。只有中文文件的项目可在协作页补充导入对应版本的原文。
-- 首次发现新模组 ID 时，从含来源语言文件或 `zh-cn.json` 的版本中选取最高版本，自动创建一个项目。以后出现其他版本时，已有项目继续跟踪绑定版本。游戏本体使用 ID `game`，路径为 `projects/game/<游戏版本>/assets/game/lang/zh-cn.json`。解除绑定会停止同步，站点管理员可随时重新绑定。
+- 仓库中含来源语言文件或 `zh-cn.json` 的每个模组版本分别建立项目和绑定。本体路径为 `projects/game/<游戏版本>/assets/game/lang/zh-cn.json`。删除或解除绑定仅作用于当前版本；远端文件保留。如果同一 ID 仍有升级前的待确认项目，确认它的版本后，后台再发现其他版本。
+- 站点管理员可在协作页点击「立即推送此版本」。机器人先合并仓库变化，然后将当前绑定版本中已纳入、已确认且无冲突的译文提交到 `main`。其他版本仍按原计划推送。
 - 每天在设定时刻后的首次轮询中，机器人会把所有绑定项目里已纳入、已确认且有变更的简体中文译文合并为一次提交。草稿和待纳入键留在论坛。当天汇总之后确认的译文进入次日提交。新游戏版本应先导入完整词典并确认所有纳入键，再发布第一份本体快照；已有本体中文文件支持逐条更新。
 - 在两边修改了同一个字段时，协作页显示「处理同步冲突」。协作者逐项对照后可保留论坛内容或采用仓库内容。其余键照常同步。仓库移除的键会从协作列表归档并保留历史；绑定版本的原文与译文文件均被删除时，机器人暂停向该版本写回。同步状态、错误与最近一次提交可在「仓库同步」中查看。
 
 ### 排查已安装 App 仍显示 404
 
-「仓库同步」显示最近一次后台任务的结果。调整 GitHub 授权后，下一次 15 分钟轮询会更新状态。要立即核对论坛使用的 App，可在 Discourse 容器的 `/var/www/discourse` 运行以下只读检查。
+「仓库同步」显示最近一次后台任务的结果。调整 GitHub 授权后，下一次 15 分钟轮询会更新状态。要立即核对论坛使用的 App，可在 `./launcher enter app` 打开的 root 提示符下运行以下只读检查。容器自带的 `/usr/local/bin/rails` 会以 `discourse` 系统用户启动生产环境，使本机 PostgreSQL 的 peer 认证使用正确的身份。
 
 ```sh
-bundle exec rails runner '
+/usr/local/bin/rails runner '
   app = DiscourseVsLocalization::GithubFork.app_client
   identity = app.get("app")
   puts "App: #{identity.slug} (ID #{identity.id})"
@@ -163,9 +167,9 @@ bundle exec rails runner '
 
 每次提交从上游 `main` 建立独立分支。插件仅合并已纳入且已确认的简体中文键。已有键沿用该版本上游词典中的位置和拼写。新键写入 `projects/assets/<模组目录>/<模组版本>/<实际模组ID>/lang/zh-cn.json`。例如 Alchemy 的 `game:incontainer-item-potionportion-archer-weak` 保留完整键名，写在 `alchemy/lang/zh-cn.json` 里。汉化包的 `assets/game/lang/zh-cn.json` 由游戏本体独占。其他键和原有译者署名会保留。预览后内容变化时需要重新预览，相同变更可重用已准备的分支。
 
-原文件显式写出的本模组前缀也会保留。旧项目要向新版本目录提交时，可以重新导入原语言文件，补全这些键的原始拼写。
+原文件显式写出的本模组前缀也会保留。翻译新版时，请打开该版本的项目并导入对应语言文件。
 
-本体项目 `game` 在 PR 向导填写目标游戏版本，例如 `1.23.0-pre.2`。已确认译文合并到 `projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json`，署名写入同版本的 `assets/game/README.txt`。向已有版本提交时可以只更新部分词条。首次提交一个新游戏版本时，应准备该版本的完整中文词典。
+本体项目 `game` 的 PR 使用当前协作页的游戏版本。例如 `1.23.0-pre.2` 的已确认译文合并到 `projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json`，署名写入同版本的 `assets/game/README.txt`。向已有版本提交时可以只更新部分词条。首次提交一个新游戏版本时，应准备该版本的完整中文词典。
 
 ## 运行测试
 

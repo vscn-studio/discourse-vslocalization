@@ -12,7 +12,7 @@ module ::DiscourseVsLocalization
           .joins(entry: :project)
           .group("vsl_projects.id")
           .select(<<~SQL)
-          vsl_projects.id AS project_id, vsl_projects.mod_id,
+          vsl_projects.id AS project_id, vsl_projects.mod_id, vsl_projects.version,
           COALESCE(NULLIF(vsl_projects.metadata->>'name', ''), vsl_projects.mod_id) AS mod_name,
           COUNT(*) AS edits, COUNT(DISTINCT vsl_revisions.entry_id) AS keys,
           MAX(vsl_revisions.created_at) AS last_edit
@@ -33,7 +33,7 @@ module ::DiscourseVsLocalization
                last_edit: revisions.maximum(:created_at),
                projects:
                  paginate(projects, total: mods) { |row|
-                   row.slice(:project_id, :mod_id, :mod_name, :edits, :keys, :last_edit)
+                   row.slice(:project_id, :mod_id, :mod_name, :version, :edits, :keys, :last_edit)
                  },
                votes: ContributorVote.summary(contributor, current_user)
              }

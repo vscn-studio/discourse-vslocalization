@@ -9,7 +9,7 @@ module ::DiscourseVsLocalization
       link = RepositoryBinding.find_by(project_id: project.id)
       status = {
         can_configure: current_user.admin?, bound: link.present?, directory: link&.directory || project.mod_id,
-        version: link&.version || (project.metadata["release"] unless project.base_game?),
+        version: project.version,
         hour: SiteSetting.vslocalization_repository_push_hour_utc, items: [], page: 1, pages: 1
       }
       if link
@@ -40,6 +40,7 @@ module ::DiscourseVsLocalization
           else
             directory = project.base_game? ? "game" : params.require(:directory)
             version = params.require(:version)
+            project.update!(version: version) if project.version.nil?
             unless link && link.directory == directory && link.version == version
               link&.destroy!
               RepositoryBinding.create!(project: project, directory: directory, version: version)
@@ -51,6 +52,8 @@ module ::DiscourseVsLocalization
       head :no_content
     rescue ActiveRecord::RecordInvalid => e
       render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
+    rescue ActiveRecord::RecordNotUnique
+      render json: { errors: [I18n.t("vsl.duplicate_mod")] }, status: :conflict
     end
 
     def resolve
@@ -61,6 +64,21 @@ module ::DiscourseVsLocalization
       head :no_content
     rescue GithubFork::Error
       render json: { errors: [I18n.t("vsl.github_errors.stale")] }, status: :conflict
+    end
+
+    def push
+      raise Discourse::InvalidAccess unless current_user.admin?
+      id = project.id
+      RateLimiter.new(current_user, "vsl-push-version", 10, 1.minute).performed!
+      hijack do
+        result = RepositorySync.new.run(project_id: id) || { error: "disabled" }
+        if result[:error]
+          render json: { errors: [I18n.t("vsl.repository_errors.#{result[:error]}", resource: result[:resource])] },
+                 status: :conflict
+        else
+          render json: result
+        end
+      end
     end
   end
 end

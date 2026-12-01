@@ -9,7 +9,7 @@ Translate Vintage Story mods together at `/l10n` in Discourse. Edit and confirm 
 ## Contribute a translation
 
 1. Open **Mod localization** in the sidebar. Search by mod name, ID or contributor, filter by progress, and sort by last update, name or progress. Project rows show the cover, author and progress. The mod name and **Official mod page** open its Vintage Story ModDB page. In **Contributors**, select an avatar to view votes, revisions, projects and AI usage. Select the contributor’s name to open their forum profile.
-2. Select **Create localization** and enter the in-game mod ID, such as `carryon`. For the base game, enter `game` and select `assets/game/lang/en.json` from the game installation. You can import an existing `zh-cn.json` separately in the workspace. IDs are case-insensitive. If a project already exists for that ID, open it from the dialog.
+2. Select **Create localization**, enter the in-game mod ID (for example `carryon`), and choose a release from the mod catalog. You can enter an unlisted version manually. For the base game, enter `game`, confirm the game version and choose that installation’s `assets/game/lang/en.json`. Each mod ID and version has its own files, progress and revision history. Switch between existing versions at the top of the workspace.
 3. Select a file when creating a project, or choose **Import language file** in the workspace later. In a full mod ZIP the importer reads matching language JSON under `assets/<domain>/lang/`. It also accepts ZIPs containing just `lang/`, language files at the ZIP root, and individual files such as `en.json` or `zh-cn.json`. Keys without an asset domain use the project's mod ID.
 4. Select **Open workspace** on a project row. Search by key, source text or translation, then use **Save draft** or **Confirm translation** on the entry. You can also add keys in a specific asset domain. Omitting the domain uses the mod ID, so entering `drop-notice` in the Carry On project creates `carryon:drop-notice`.
 
@@ -23,7 +23,7 @@ Open **Revision history** on a key to see who added, imported, edited, confirmed
 
 Source and target files can be uploaded separately. Imports add new keys, fill empty fields and record the uploader in the revision history. Re-uploading identical content skips existing keys. The size limits are 128 MiB per ZIP and 8 MiB per JSON file.
 
-Guests can browse projects and history on public sites. Active members in good standing can create projects, import files, edit keys and confirm translations. Authorized groups can select **Delete project** in the workspace. Confirming permanently removes the project, its keys and revisions, and frees the mod ID for reuse.
+Guests can browse projects and history on public sites. Each catalog row shows the most recently updated version of a mod that matches the filters. Active members in good standing can create projects, import files, edit keys and confirm translations. Authorized groups can select **Delete project** to permanently remove the current version’s workspace, keys and revisions from the forum.
 
 ### Contributor votes and AI statistics
 
@@ -73,11 +73,14 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | Setting                                        | Default  | Purpose                                                        |
 | ---------------------------------------------- | -------- | -------------------------------------------------------------- |
 | `vslocalization_enabled`                       | `false`  | Enable the workspace, API and file imports                     |
-| `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to manage user-added keys and delete projects |
+| `vslocalization_project_manager_groups` | `admins` | Groups allowed to confirm legacy versions, manage user-added keys and delete version workspaces |
 | `vslocalization_source_language`               | `en`     | Source language for new projects                               |
 | `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
 | `vslocalization_repository_sync_enabled` | `false` | Import from the translation package’s `main` branch and commit confirmed translations daily |
 | `vslocalization_repository_push_hour_utc` | `0` | Daily publishing hour in UTC, from 0 to 23 (default 00:00 UTC) |
+| `vslocalization_github_app_slug` | Empty | GitHub App slug for the personal fork wizard |
+| `vslocalization_github_app_id` | Empty | Numeric GitHub App ID |
+| `vslocalization_github_private_key` | Empty | Complete GitHub App PEM private key |
 | `vslocalization_ai_enabled`                    | `true`   | Master switch for community and personal AI |
 | `vslocalization_community_ai_suggestions_enabled` | `true` | Allow the community model for individual suggestions and proofreading |
 | `vslocalization_community_ai_bulk_enabled` | `false` | Allow the community model for bulk translation |
@@ -115,21 +118,22 @@ With repository sync enabled, contributors edit and confirm translations using t
 1. Update the plugin, run the database migrations and make sure Sidekiq is running.
 2. Give the GitHub App **Read and write** access to **Contents** and install it on `vscn-studio/VintageStory-Chinese-Language-Package`. If rules on `main` require a PR or restrict pushes, allow this App to commit directly under those rules. The plugin uses installation tokens and can run with webhooks disabled.
 3. Set `vslocalization_github_app_id` to the numeric App ID and `vslocalization_github_private_key` to the full PEM private key. Enable `vslocalization_enabled` and `vslocalization_repository_sync_enabled`. Set `vslocalization_repository_push_hour_utc` to change the publishing hour.
-4. For existing forum projects, a site admin opens **Repository sync** in the workspace, checks the directory and version, and saves the binding. For a mod that is new to the package, create the forum project, import its files and bind the mod version to publish.
+4. An admin opens **Repository sync**, checks the directory for the current version and saves the binding. On upgrade, bound projects keep their version. Other legacy projects retain their data and show **Version pending** until their creator or a project manager confirms the version. The migration carries existing group selections from `vslocalization_delete_project_allowed_groups` into the new manager setting.
 
 **What gets synchronized**
 
 - Sidekiq checks `main` every 15 minutes. Changes from an external PR arrive after it merges. The workspace imports source text and treats translations from the repository as confirmed. When a version has only a Chinese dictionary, contributors can import the corresponding source file in the workspace.
-- On first discovery, a new mod ID gets one workspace bound to the highest version containing the source dictionary or `zh-cn.json`. Existing projects keep their bound version when another version appears. The base game uses the `game` project and `projects/game/<game-version>/assets/game/lang/zh-cn.json`. An admin can unbind a project to stop syncing it or bind it again later.
+- Each repository version containing the source dictionary or `zh-cn.json` gets its own project and binding. Game dictionaries use `projects/game/<game-version>/assets/game/lang/zh-cn.json`. Deleting or unbinding affects the selected workspace and preserves the remote files. When a mod has a legacy workspace awaiting version confirmation, discovery of its other versions resumes after confirmation.
+- Site admins can select **Push this version now** to merge the latest repository changes and publish confirmed, included, conflict-free translations for the selected binding directly to `main`. Other versions keep their normal publishing schedule.
 - On the first poll at or after the publishing hour, changed, included and confirmed Simplified Chinese translations across projects go into one commit. Drafts and pending user-added keys stay on the forum. Changes confirmed after the daily run are eligible the following day. Import the full dictionary and confirm every included key before publishing the first snapshot for a new game version. Existing game snapshots accept individual corrections.
 - When both sides change the same field, **Resolve sync conflicts** lets editors compare both versions and choose which one to keep. Other keys keep syncing. Entries removed upstream are archived with their history. If both language files disappear from a bound version, publishing to it pauses. **Repository sync** shows the last read, latest publishing commit and any errors.
 
 ### Diagnose a 404 with the App installed
 
-**Repository sync** displays the last background job’s result. After a GitHub access change, the next 15-minute poll updates the status. To check the forum’s App identity immediately, run this read-only check from `/var/www/discourse` inside the Discourse container.
+**Repository sync** displays the last background job’s result. After a GitHub access change, the next 15-minute poll updates the status. To check the forum’s App identity immediately, run the following command at the root prompt opened by `./launcher enter app`. The container’s `/usr/local/bin/rails` wrapper runs Rails in production as the `discourse` system user, which lets local PostgreSQL peer authentication identify the correct user.
 
 ```sh
-bundle exec rails runner '
+/usr/local/bin/rails runner '
   app = DiscourseVsLocalization::GithubFork.app_client
   identity = app.get("app")
   puts "App: #{identity.slug} (ID #{identity.id})"
@@ -161,9 +165,9 @@ The workspace header shows the project, languages and confirmation progress. Sav
 
 The plugin builds a separate branch from upstream `main` and merges included, confirmed Simplified Chinese translations. Existing keys keep their location and spelling in that version's upstream dictionaries. New keys go into `projects/assets/<mod-directory>/<mod-version>/<actual-mod-id>/lang/zh-cn.json`. For example, Alchemy's `game:incontainer-item-potionportion-archer-weak` keeps its full name in `alchemy/lang/zh-cn.json`. The package reserves `assets/game/lang/zh-cn.json` for the base game. Other keys and existing credits are preserved. Changed previews must be refreshed. Retrying the same changes reuses the prepared branch.
 
-An explicit prefix for the mod's own namespace is also preserved. Older projects can reimport the original language files to recover that spelling before submitting to a new version directory.
+An explicit prefix for the mod's own namespace is also preserved. To translate a new release, open its workspace and import that version’s language files.
 
-For the `game` project, enter the target game version in the PR wizard, for example `1.23.0-pre.2`. Confirmed translations merge into `projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json`, with credits in the same version's `assets/game/README.txt`. You can update individual entries in an existing version. Prepare a complete Chinese dictionary when submitting a new game version for the first time.
+The `game` PR wizard uses the workspace’s game version. For example, confirmed translations for `1.23.0-pre.2` merge into `projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json`, with credits in the same version's `assets/game/README.txt`. You can update individual entries in an existing version. Prepare a complete Chinese dictionary when submitting a new game version for the first time.
 
 ## Run the tests
 

@@ -39,3 +39,7 @@ module ::DiscourseVsLocalization
 end
 
 require_relative "lib/discourse_vs_localization/engine"
+
+after_initialize do
+  reloadable_patch { SiteSetting.singleton_class.prepend(DiscourseVsLocalization::SiteSettingLabels) }
+end

@@ -18,7 +18,7 @@ RSpec.describe "Scheduled repository synchronization" do
   let(:source) { "#{root}/en.json" }
   let(:target) { "#{root}/zh-cn.json" }
   let(:game) { "projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json" }
-  let(:project) { projects.find_by!(mod_id: "demo") }
+  let(:project) { projects.find_by!(mod_id: "demo", version: "1.2") }
   let(:link) { links.find_by!(project: project) }
   let(:editor) { DiscourseVsLocalization::Editor.new(project, player) }
   let(:url) { "/l10n/#{project.id}/repository-sync" }
@@ -70,7 +70,8 @@ RSpec.describe "Scheduled repository synchronization" do
     file(game, { "Contents:" => "容量" })
     file(root.sub("1.2", "1.1") + "/en.json", { old: "Old" })
     sync.run
-    expect(projects.order(:mod_id).pluck(:mod_id)).to eq(%w[demo game])
+    expect(projects.pluck(:mod_id, :version)).to contain_exactly(["demo", "1.1"], ["demo", "1.2"], ["game", "1.23.0-pre.2"])
+    expect(projects.find_by!(mod_id: "demo", version: "1.1").entries.sole.source).to eq("Old")
     expect(project).to have_attributes(total_count: 4, confirmed_count: 2, translated_count: 2)
     expect(link).to have_attributes(directory: "demo-mod", version: "1.2", last_read_commit: "main-1")
     edit("box", "盒")
@@ -149,10 +150,19 @@ RSpec.describe "Scheduled repository synchronization" do
     expect(item.revisions.count).to eq(3)
   end
 
+  it "imports literal multiline strings from historical releases and rejects other raw control bytes" do
+    text = "{\"tooltip\":\"Roof\r\nFrame\tA\"}"
+    blobs["old-release"] = text
+    files[source] = "old-release"
+    sync.run
+    expect(project.entries.sole.source).to eq("Roof\r\nFrame\tA")
+    expect { DiscourseVsLocalization::LanguageFile.parse(text.sub("Frame", "\x01")) }.to raise_error(JSON::ParserError)
+  end
+
   it "waits until tomorrow to publish a workspace first bound after the daily run" do
     travel_to Time.utc(2026, 12, 4, 8)
     sync.run
-    projects.create!(mod_id: "demo", source_language: "en", target_language: "zh-cn")
+    projects.create!(mod_id: "demo", version: "1.2", source_language: "en", target_language: "zh-cn")
     links.create!(project: project, directory: "demo-mod", version: "1.2")
     file(source, { box: "Box" })
     state[:head] = "midday-main"
@@ -308,7 +318,8 @@ RSpec.describe "Scheduled repository synchronization" do
   end
 
   it "requires a site administrator to bind existing workspaces and never rebinds them on discovery" do
-    projects.create!(mod_id: "demo", source_language: "en", target_language: "zh-cn")
+    legacy = projects.create!(mod_id: "demo", source_language: "en", target_language: "zh-cn")
+    url = "/l10n/#{legacy.id}/repository-sync"
     file(target, { key: "Old" })
     sync.run
     expect(links.count).to eq(0)
@@ -322,11 +333,43 @@ RSpec.describe "Scheduled repository synchronization" do
     expect(response).to have_http_status(:no_content)
     sync.run
     expect(project.entries.sole.target).to eq("Old")
+    put "#{url}.json", params: { directory: "demo-mod", version: "2.0" }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(link.version).to eq("1.2")
     delete "#{url}.json"
     expect(response).to have_http_status(:no_content)
     state[:head] = "later"
     sync.run
     expect(links.count).to eq(0)
+  end
+
+  it "allows only admins to push the selected version without consuming the scheduled export" do
+    other_source = source.sub("1.2", "2.0")
+    other_target = target.sub("1.2", "2.0")
+    file(source, { box: "Old box" })
+    file(other_source, { box: "New box" })
+    sync.run
+    other = projects.find_by!(mod_id: "demo", version: "2.0")
+    other_entry = other.entries.sole
+    DiscourseVsLocalization::Editor.new(other, player).change!(
+      other_entry.id, version: 1, source: other_entry.source, target: "新版", confirm: true
+    )
+    edit("box", "旧版")
+    allow(DiscourseVsLocalization::RepositorySync).to receive(:new).and_return(sync)
+    sign_in(player)
+    post "#{url}/push.json"
+    expect(response).to have_http_status(:forbidden)
+    sign_in(Fabricate(:admin))
+    post "#{url}/push.json", params: { version: "2.0" }
+    expect(response.parsed_body).to include("status" => "pushed", "commit" => "bot-1")
+    expect(commits.sole.keys).to eq([target])
+    expect(JSON.parse(blobs.fetch(files.fetch(target)))).to eq("box" => "旧版")
+    post "#{url}/push.json"
+    expect(response.parsed_body).to include("status" => "unchanged")
+    travel_to Time.utc(2026, 12, 4, 8)
+    sync.run
+    expect(commits.last.keys).to eq([other_target])
+    expect(JSON.parse(blobs.fetch(files.fetch(other_target)))).to eq("box" => "新版")
   end
 
   it "shows the last failing Git resource, handles legacy 404s and clears the error after a successful poll" do

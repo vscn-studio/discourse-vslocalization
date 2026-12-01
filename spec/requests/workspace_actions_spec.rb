@@ -77,7 +77,7 @@ RSpec.describe "Localization workspace bulk editing and key inclusion" do
     put "#{url}.json", params: { source: "Source", target: "译文", version: 3, confirm: true }
     group = Fabricate(:group)
     group.add(member)
-    SiteSetting.vslocalization_delete_project_allowed_groups = "1|#{group.id}"
+    SiteSetting.vslocalization_project_manager_groups = "1|#{group.id}"
     put "#{url}/inclusion.json", params: { version: 4, included: false }
     expect(response).to have_http_status(:ok)
     expect(project.reload.summary).to include(total: 2, translated: 1, confirmed: 0)

@@ -12,9 +12,11 @@ DiscourseVsLocalization::Engine.routes.draw do
   put "/ai-settings" => "ai_preferences#update"
   post "/ai-settings/test" => "ai_preferences#test"
   post "/projects" => "projects#create"
+  get "/versions" => "projects#versions"
   get "/:project_id" => "projects#page", :constraints => { project_id: /\d+/ }
   scope "/:project_id", constraints: { project_id: /\d+/ } do
     get "/entries" => "projects#workspace"
+    put "/version" => "projects#confirm_version"
     get "/github-pr" => "github_prs#show"
     post "/github-pr/verify" => "github_prs#verify"
     post "/github-pr/preview" => "github_prs#preview"
@@ -23,6 +25,7 @@ DiscourseVsLocalization::Engine.routes.draw do
     put "/repository-sync" => "repository_syncs#configure"
     delete "/repository-sync" => "repository_syncs#configure"
     post "/repository-sync/resolve" => "repository_syncs#resolve"
+    post "/repository-sync/push" => "repository_syncs#push"
     get "/ai-batch" => "projects#ai_batch"
     post "/ai-batch" => "projects#start_ai_batch"
     post "/ai-batch/recover" => "projects#recover_ai_batch"

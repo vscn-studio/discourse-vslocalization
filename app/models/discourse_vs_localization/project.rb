@@ -6,6 +6,7 @@ module ::DiscourseVsLocalization
     belongs_to :creator, class_name: "User", optional: true
     has_many :entries
     normalizes :mod_id, with: ->(id) { id.strip.downcase }
+    validates :version, format: { with: GithubExport::SEGMENT, message: ->(*) { I18n.t("vsl.invalid_version") } }, allow_nil: true
     validates :mod_id,
               format: {
                 with: /\A[a-z][a-z0-9]{0,63}\z/,
@@ -13,6 +14,7 @@ module ::DiscourseVsLocalization
               }
     validate do
       errors.add(:base, I18n.t("vsl.same_language")) if source_language == target_language
+      errors.add(:version, I18n.t("vsl.version_locked")) if will_save_change_to_version? && version_in_database.present?
     end
     before_create { self.metadata = ModMetadata.from_library(mod_id) || metadata if metadata.blank? && !base_game? }
     after_create_commit :request_missing_metadata
@@ -25,7 +27,7 @@ module ::DiscourseVsLocalization
       editable_by?(user) &&
         (
           user.admin? ||
-            user.in_any_groups?(SiteSetting.vslocalization_delete_project_allowed_groups_map)
+            user.in_any_groups?(SiteSetting.vslocalization_project_manager_groups_map)
         )
     end
 
@@ -39,11 +41,14 @@ module ::DiscourseVsLocalization
 
     def summary
       request_missing_metadata
+      display_metadata = base_game? ? {} : metadata.except("versions")
+      display_metadata.delete("game_versions") if version && version != metadata["release"]
       {
         id: id,
         mod_id: mod_id,
+        version: version,
         name: base_game? ? I18n.t("vsl.base_game") : (metadata["name"].presence || mod_id),
-        metadata: base_game? ? {} : metadata,
+        metadata: display_metadata,
         source_language: source_language,
         target_language: target_language,
         import_state: import_state,

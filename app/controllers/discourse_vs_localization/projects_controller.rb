@@ -3,7 +3,7 @@
 module ::DiscourseVsLocalization
   class ProjectsController < BaseController
     skip_before_action :check_xhr, only: :page
-    before_action :ensure_editor, only: %i[create import destroy start_ai_batch recover_ai_batch stop_ai_batch]
+    before_action :ensure_editor, only: %i[create versions confirm_version import destroy start_ai_batch recover_ai_batch stop_ai_batch]
     rescue_from ModArchive::Invalid do |error|
       render json: { errors: [error.message] }, status: :unprocessable_entity
     end
@@ -30,11 +30,13 @@ module ::DiscourseVsLocalization
       RateLimiter.new(current_user, "vsl-create", 10, 1.minute).performed!
       mod_id = params.require(:mod_id)
       raise Discourse::InvalidParameters, "mod_id" unless mod_id.is_a?(String)
+      version = version_param
       record =
         Project.transaction do
           created =
             Project.create!(
               mod_id: mod_id,
+              version: version,
               creator: current_user,
               source_language: SiteSetting.vslocalization_source_language.downcase.tr("_", "-"),
               target_language: SiteSetting.vslocalization_target_language.downcase.tr("_", "-")
@@ -44,12 +46,27 @@ module ::DiscourseVsLocalization
         end
       render json: { project: record.summary }, status: :created
     rescue ActiveRecord::RecordNotUnique
-      existing = Project.find_by!(mod_id: mod_id.strip.downcase)
+      existing = Project.find_by!(mod_id: mod_id.strip.downcase, version: version)
       render json: {
                errors: [I18n.t("vsl.duplicate_mod")],
                project_id: existing.id
              },
              status: :conflict
+    end
+
+    def versions
+      mod_id = params.require(:mod_id).to_s.strip.downcase
+      raise Discourse::InvalidParameters, "mod_id" unless /\A[a-z][a-z0-9]{0,63}\z/.match?(mod_id)
+      RateLimiter.new(current_user, "vsl-version-lookup", 60, 1.minute).performed!
+      hijack { render json: { versions: ModMetadata.versions_for(mod_id) } }
+    end
+
+    def confirm_version
+      raise Discourse::InvalidAccess unless project.keys_manageable_by?(current_user)
+      project.with_lock { project.update!(version: version_param) }
+      render json: { project: project.summary }
+    rescue ActiveRecord::RecordNotUnique
+      render json: { errors: [I18n.t("vsl.duplicate_mod")] }, status: :conflict
     end
 
     def workspace
@@ -79,6 +96,9 @@ module ::DiscourseVsLocalization
       render json:
                paginate(entries, &:payload).merge(
                  project: project.summary,
+                 versions: Project.where(mod_id: project.mod_id).order(:version).pluck(:id, :version)
+                   .map { |id, version| { id: id, version: version } },
+                 can_push: current_user&.admin? && RepositorySync.enabled? && RepositoryBinding.exists?(project_id: project.id),
                  reviewed_at: reviewed_at.iso8601(6),
                  can_manage_keys: project.keys_manageable_by?(current_user),
                  repository_sync: RepositorySync.enabled?,
@@ -130,6 +150,12 @@ module ::DiscourseVsLocalization
     end
 
     private
+
+    def version_param
+      value = params[:version]
+      raise Discourse::InvalidParameters, I18n.t("vsl.invalid_version") unless value.is_a?(String) && value.strip.present?
+      value.strip
+    end
 
     def activity(projects)
       revisions =
@@ -196,6 +222,9 @@ module ::DiscourseVsLocalization
           params[:progress]
         ]
       projects = projects.where(progress) if progress
+      # Each catalog row links to the most recently active version matching these filters.
+      representatives = projects.select("DISTINCT ON (mod_id) id").order(:mod_id, updated_at: :desc, id: :desc)
+      projects = Project.where(id: representatives)
       projects =
         case params[:sort]
         when "name"

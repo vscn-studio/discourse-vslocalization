@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "open-uri"
-
 module ::Jobs
   class VslFetchModMetadata < ::Jobs::Base
     def execute(args)
@@ -13,23 +11,8 @@ module ::Jobs
         project.update_column(:metadata, cached)
         return
       end
-      file =
-        FileHelper.download(
-          "https://mods.vintagestory.at/api/mod/#{project.mod_id}",
-          max_file_size: 8.megabytes,
-          tmp_file_name: "vsl-metadata",
-          follow_redirect: true,
-          read_timeout: 15
-        )
-      return unless file
-      data = JSON.parse(file.read)
-      return unless data.is_a?(Hash) && data["statuscode"].to_i == 200 && data["mod"].is_a?(Hash)
-      metadata = ::DiscourseVsLocalization::ModMetadata.from_api(data["mod"], project.mod_id)
+      metadata = ::DiscourseVsLocalization::ModMetadata.fetch_official(project.mod_id)
       project.update_column(:metadata, metadata) if metadata
-    rescue OpenURI::HTTPError => e
-      raise unless e.io.status.first.to_i == 404
-    ensure
-      file&.close!
     end
   end
 end

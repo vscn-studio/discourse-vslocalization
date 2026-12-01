@@ -128,7 +128,7 @@ export default class VslRepositorySync extends Component {
                     /></label>
                 {{/unless}}
                 <label><span>{{i18n (if this.baseGame "vsl.pr.game_version" "vsl.pr.version")}}</span><input
-                    class="form-kit__control-input" required maxlength="100" value={{this.version}}
+                    class="form-kit__control-input" required maxlength="100" value={{this.version}} readonly={{@model.project.version}}
                     {{on "input" (fn this.edit "version")}}
                   /></label>
                 <div class="vsl-actions">

@@ -306,7 +306,7 @@ export default class VslContributor extends Component {
                     @route="l10n-project"
                     @model={{project.project_id}}
                     {{on "click" @closeModal}}
-                  >{{project.mod_name}}</LinkTo>
+                  >{{project.mod_name}}{{#if project.version}} · {{project.version}}{{/if}}</LinkTo>
                   <span>{{i18n
                       "vsl.project_contributions"
                       keys=project.keys

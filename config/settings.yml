@@ -18,7 +18,7 @@ vslocalization:
     default: 0
     min: 0
     max: 23
-  vslocalization_delete_project_allowed_groups:
+  vslocalization_project_manager_groups:
     type: group_list
     default: "1"
     mandatory_values: "1"

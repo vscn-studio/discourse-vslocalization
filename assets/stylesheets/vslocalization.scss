@@ -690,6 +690,20 @@
   overflow-wrap: anywhere;
 }
 
+.vsl-version-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  max-width: 100%;
+  margin: 0;
+
+  select {
+    min-width: 0;
+    max-width: 16em;
+    margin: 0;
+  }
+}
+
 .vsl-sync-conflict {
   border-top: 1px solid var(--primary-low);
   padding-block: 0.75em;

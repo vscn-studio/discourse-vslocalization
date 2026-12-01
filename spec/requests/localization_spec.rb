@@ -14,26 +14,48 @@ RSpec.describe "Vintage Story localization" do
     allow(Jobs).to receive(:enqueue).with(:vsl_fetch_mod_metadata, any_args)
   end
 
-  it "creates one independent project per normalized mod ID, with its original language pair" do
+  it "creates independent workspaces by normalized mod ID and explicitly confirmed version" do
     sign_in(user)
-    expect { post "/l10n/projects.json", params: { mod_id: " CarryOn " } }.to change(
+    post "/l10n/projects.json", params: { mod_id: "carryon" }
+    expect(response).to have_http_status(:bad_request)
+    expect { post "/l10n/projects.json", params: { mod_id: " CarryOn ", version: "1.2" } }.to change(
       projects,
       :count
     ).by(1).and not_change(Topic, :count).and not_change(Category, :count)
     expect(response).to have_http_status(:created)
     id = response.parsed_body.dig("project", "id")
     SiteSetting.vslocalization_target_language = "fr"
-    post "/l10n/projects.json", params: { mod_id: "carryon" }
+    post "/l10n/projects.json", params: { mod_id: "carryon", version: "1.2" }
     expect(response).to have_http_status(:conflict)
     expect(response.parsed_body["project_id"]).to eq(id)
     expect(projects.find(id).target_language).to eq("zh-cn")
-    post "/l10n/projects.json", params: { mod_id: "carryon@1.2.3" }
+    post "/l10n/projects.json", params: { mod_id: "carryon", version: "2.0-pre.1" }
+    expect(response).to have_http_status(:created)
+    second = response.parsed_body.fetch("project").fetch("id")
+    post "/l10n/#{second}/entries.json", params: { key: "only", source: "New", target: "" }
+    get "/l10n/#{id}/entries.json"
+    expect(response.parsed_body.fetch("items")).to be_empty
+    expect(response.parsed_body.fetch("versions").pluck("version")).to contain_exactly("1.2", "2.0-pre.1")
+    get "/l10n/catalog.json", params: { q: "carryon" }
+    expect(response.parsed_body.fetch("items").sole.fetch("id")).to eq(second)
+    post "/l10n/projects.json", params: { mod_id: "carryon@1.2.3", version: "1.2" }
     expect(response).to have_http_status(:unprocessable_entity)
+  end
+
+  it "looks up releases for an exact mod ID and lists known game versions without querying ModDB" do
+    sign_in(user)
+    allow(DiscourseVsLocalization::ModMetadata).to receive(:from_library).with("demo").and_return("versions" => %w[1.2 1.0])
+    expect(FileHelper).not_to receive(:download)
+    get "/l10n/versions.json", params: { mod_id: " Demo " }
+    expect(response.parsed_body.fetch("versions")).to eq(%w[1.2 1.0])
+    projects.create!(mod_id: "game", version: "1.23.0-pre.2", source_language: "en", target_language: "zh-cn")
+    get "/l10n/versions.json", params: { mod_id: "game" }
+    expect(response.parsed_body.fetch("versions")).to eq(["1.23.0-pre.2"])
   end
 
   it "keeps history, progress, conflicts, restoration and contributor searches consistent" do
     sign_in(user)
-    post "/l10n/projects.json", params: { mod_id: "carryon" }
+    post "/l10n/projects.json", params: { mod_id: "carryon", version: "1.2" }
     path = "/l10n/#{response.parsed_body.dig("project", "id")}/entries"
     post "#{path}.json", params: { key: "help", source: "Carry {0}", target: "" }
     expect(response).to have_http_status(:created)
@@ -76,6 +98,22 @@ RSpec.describe "Vintage Story localization" do
     expect(response.parsed_body["items"]).to be_empty
     post "#{path}.json", params: { key: "carryon:help", source: "Another", target: "" }
     expect(response.status).to eq(400)
+  end
+
+  it "lets the creator identify an unbound legacy workspace once and preserves its entries" do
+    old = projects.create!(mod_id: "demo", creator: user, source_language: "en", target_language: "zh-cn")
+    entry = DiscourseVsLocalization::Editor.new(old, user).create!(key: "key", source: "Source", target: "译文")
+    path = "/l10n/#{old.id}/version.json"
+    sign_in(Fabricate(:user))
+    put path, params: { version: "1.0" }
+    expect(response).to have_http_status(:forbidden)
+    sign_in(user)
+    put path, params: { version: "1.0" }
+    expect(response).to have_http_status(:ok)
+    put path, params: { version: "2.0" }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(old.reload.version).to eq("1.0")
+    expect(old.entries.sole).to eq(entry)
   end
 
   it "permits guest browsing and protects every write and AI endpoint" do
@@ -191,7 +229,7 @@ RSpec.describe "Vintage Story localization" do
         "empty": "",
       }
     JSON
-    post "/l10n/projects.json", params: { mod_id: "Game", file: upload("en.json", data) }
+    post "/l10n/projects.json", params: { mod_id: "Game", version: "1.23.0-pre.2", file: upload("en.json", data) }
     expect(response).to have_http_status(:created)
     expect(response.parsed_body.fetch("project")).to include(
       "name" => I18n.t("vsl.base_game"), "total" => 3, "translated" => 0
@@ -250,6 +288,7 @@ RSpec.describe "Vintage Story localization" do
     post "/l10n/projects.json",
          params: {
            mod_id: "demo",
+           version: "1.2",
            file: upload("en.json", '{"lamp":"Lamp"}')
          }
     expect(response).to have_http_status(:created)
@@ -297,11 +336,12 @@ RSpec.describe "Vintage Story localization" do
     post "/l10n/projects.json",
          params: {
            mod_id: "badzip",
+           version: "1.2",
            file: upload("bad.zip", "invalid", "application/zip")
          }
     expect(response).to have_http_status(:unprocessable_entity)
     expect(projects.where(mod_id: "badzip")).not_to exist
-    post "/l10n/projects.json", params: { mod_id: "badzip" }
+    post "/l10n/projects.json", params: { mod_id: "badzip", version: "1.2" }
     expect(response).to have_http_status(:created)
     expect(response.parsed_body.dig("project", "import_state")).to eq("awaiting_upload")
   end
@@ -311,6 +351,7 @@ RSpec.describe "Vintage Story localization" do
     post "/l10n/projects.json",
          params: {
            mod_id: "demo",
+           version: "1.2",
            file: upload("en.json", '{"lamp":"Lamp"}')
          }
     id = response.parsed_body.dig("project", "id")
@@ -323,14 +364,14 @@ RSpec.describe "Vintage Story localization" do
     expect(entry.revisions.count).to eq(1)
     group = Fabricate(:group)
     group.add(user)
-    SiteSetting.vslocalization_delete_project_allowed_groups = "1|#{group.id}"
+    SiteSetting.vslocalization_project_manager_groups = "1|#{group.id}"
     get "#{path}/entries.json"
     expect(response.parsed_body["can_delete"]).to be(true)
     delete "#{path}.json"
     expect(response).to have_http_status(:no_content)
     expect(DiscourseVsLocalization::Entry.where(id: entry.id)).not_to exist
     expect(DiscourseVsLocalization::Revision.where(entry_id: entry.id)).not_to exist
-    post "/l10n/projects.json", params: { mod_id: "demo" }
+    post "/l10n/projects.json", params: { mod_id: "demo", version: "1.2" }
     expect(response).to have_http_status(:created)
     new_id = response.parsed_body.dig("project", "id")
     sign_in(Fabricate(:admin))

@@ -24,8 +24,7 @@ export default <template>
           <dt>{{i18n "vsl.mod_id"}}</dt><dd><code>{{@model.mod_id}}</code></dd>
           {{#if @model.metadata.author}}<dt>{{i18n "vsl.author"}}</dt><dd
             >{{@model.metadata.author}}</dd>{{/if}}
-          {{#if @model.metadata.release}}<dt>{{i18n "vsl.release"}}</dt><dd
-            >{{@model.metadata.release}}</dd>{{/if}}
+          <dt>{{i18n "vsl.project_version"}}</dt><dd>{{if @model.version @model.version (i18n "vsl.unknown_version")}}</dd>
           {{#if @model.metadata.game_versions.length}}<dt>{{i18n
                 "vsl.game_versions"
               }}</dt><dd>{{#each

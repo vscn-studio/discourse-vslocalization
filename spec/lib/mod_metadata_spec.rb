@@ -33,7 +33,8 @@ RSpec.describe DiscourseVsLocalization::ModMetadata do
         identifiers: %w[pack packtools],
         releases: [
           { identifier: "pack", version: "4.0" },
-          { identifier: "PackTools", version: "2.1", game_versions: ["1.22.3"] }
+          { identifier: "PackTools", version: "2.1", game_versions: ["1.22.3"] },
+          { identifier: "packtools", version: "2.0" }
         ]
       }
     )
@@ -50,6 +51,7 @@ RSpec.describe DiscourseVsLocalization::ModMetadata do
       "official_url" => "https://mods.vintagestory.at/show/mod/321"
     )
     expect(described_class.from_library("packtool")).to be_nil
+    expect(described_class.versions_for("packtools")).to eq(%w[2.1 2.0])
     project.update_column(
       :metadata,
       { "name" => "Old listing", "official_url" => project.metadata["official_url"] }

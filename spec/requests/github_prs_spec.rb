@@ -5,9 +5,10 @@ require "webmock/rspec"
 
 RSpec.describe "Localization pull request publishing" do
   let(:owner) { Fabricate(:user) }
+  let(:project_version) { "1.2" }
   let(:project) do
     DiscourseVsLocalization::Project.create!(
-      mod_id: "demo", creator: owner, source_language: "en", target_language: "zh-cn",
+      mod_id: "demo", version: project_version, creator: owner, source_language: "en", target_language: "zh-cn",
       metadata: { name: "Demo", release: "1.2", author: "Modder", logo: nil, official_url: "https://example.org" }
     )
   end
@@ -219,6 +220,7 @@ RSpec.describe "Localization pull request publishing" do
   end
 
   it "publishes the base-game dictionary and credits only under the selected game version" do
+    allow(self).to receive(:project_version).and_return("1.23.0-pre.2")
     account
     sign_in(owner)
     stub_connection
@@ -238,7 +240,7 @@ RSpec.describe "Localization pull request publishing" do
     project.entries.create!(key: literal, source: literal, target: "食用后：{0}\n", confirmed: true)
     params = params_for_pr.except(:directory).merge(version: version)
     get "#{url}.json"
-    expect(response.parsed_body).to include("directory" => "game", "version" => nil)
+    expect(response.parsed_body).to include("directory" => "game", "version" => version)
     post "#{url}/preview.json", params: params
     expect(response.parsed_body.fetch("files")).to contain_exactly(
       { "path" => language, "changed" => 4 }, { "path" => "#{root}/README.txt", "changed" => 1 }
@@ -266,6 +268,8 @@ RSpec.describe "Localization pull request publishing" do
     stub_request(:post, api("repos/#{fork}/git/refs")).to_return(json_response({ object: { sha: commit } }, 201))
     post "#{url}/publish.json", params: params.merge(digest: digest)
     expect(response.parsed_body.fetch("branch")).to eq(branch)
+    post "#{url}/preview.json", params: params.merge(version: "1.23.0-pre.3")
+    expect(response.parsed_body["code"]).to eq("version")
     post "#{url}/preview.json", params: params.merge(version: "../outside")
     expect(response.parsed_body["code"]).to eq("path")
   end

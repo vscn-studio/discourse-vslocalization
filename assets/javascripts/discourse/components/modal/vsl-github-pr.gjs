@@ -241,7 +241,7 @@ export default class VslGithubPr extends Component {
                         maxlength="100"
                         name="version"
                         value={{this.version}}
-                        disabled={{this.busy}}
+                         readonly
                         {{on "input" (fn this.edit "version")}}
                       /></label>
                   </div>

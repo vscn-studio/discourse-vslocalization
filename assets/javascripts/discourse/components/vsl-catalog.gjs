@@ -187,8 +187,7 @@ export default class VslCatalog extends Component {
                         (i18n "vsl.unknown_author")
                       )
                     }}</span>
-                  {{#if project.metadata.release}}<span
-                    >{{project.metadata.release}}</span>{{/if}}
+                  <span>{{if project.version project.version (i18n "vsl.unknown_version")}}</span>
                 </div>
                 <VslModLink @project={{project}} />
               </div>

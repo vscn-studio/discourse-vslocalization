@@ -16,6 +16,7 @@ module ::DiscourseVsLocalization
       @version = version
       raise GithubFork::Error, "language" unless project.target_language == "zh-cn"
       raise GithubFork::Error, "path" unless [@directory, version, project.mod_id].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
+      raise GithubFork::Error, "version" unless version == project.version
       raise GithubFork::Error, "authors" unless authors.is_a?(String) && authors.size <= 500 && !authors.match?(/[[:cntrl:]]/)
       @authors = names(authors)
     end

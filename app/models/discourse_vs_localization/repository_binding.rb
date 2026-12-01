@@ -7,6 +7,7 @@ module ::DiscourseVsLocalization
     validates :directory, :version, format: { with: GithubExport::SEGMENT }
     validate do
       errors.add(:base, I18n.t("vsl.github_errors.language")) unless project&.target_language == "zh-cn"
+      errors.add(:version, I18n.t("vsl.version_locked")) unless project&.version == version
     end
 
     def language_path(locale)
