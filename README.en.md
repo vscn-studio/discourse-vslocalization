@@ -120,7 +120,9 @@ The workspace header shows the project, languages and confirmation progress. Sav
 2. Check the mod directory under `projects/assets` and the target **mod version**. Add translator credits if needed. Preview the destination paths and change counts.
 3. Select **Commit to my fork**, then **Create pull request on GitHub**. Review the diff and submit the PR to `main` in `vscn-studio/VintageStory-Chinese-Language-Package`. [Package contribution guide](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package/blob/main/CONTRIBUTING.md)
 
-The plugin builds a separate branch from upstream `main` and merges included, confirmed Simplified Chinese translations by asset domain into `projects/assets/<mod-directory>/<mod-version>/<domain>/lang/zh-cn.json`. It preserves other keys and existing credits. Changed previews must be refreshed. Retrying the same changes reuses the prepared branch.
+The plugin builds a separate branch from upstream `main` and merges included, confirmed Simplified Chinese translations. Existing keys keep their location and spelling in that version's upstream dictionaries. New keys go into `projects/assets/<mod-directory>/<mod-version>/<actual-mod-id>/lang/zh-cn.json`. For example, Alchemy's `game:incontainer-item-potionportion-archer-weak` keeps its full name in `alchemy/lang/zh-cn.json`. The package reserves `assets/game/lang/zh-cn.json` for the base game. Other keys and existing credits are preserved. Changed previews must be refreshed. Retrying the same changes reuses the prepared branch.
+
+An explicit prefix for the mod's own namespace is also preserved. Older projects can reimport the original language files to recover that spelling before submitting to a new version directory.
 
 ## Run the tests
 

@@ -6,7 +6,14 @@ module ::DiscourseVsLocalization
       rows = ModArchive.new(project).read(upload)
       result = { added: 0, updated: 0, skipped: 0 }
       project.with_lock do
-        rows.each_slice(250) { |batch| merge_batch(project, user, batch, result) }
+        rows.each_slice(250) do |batch|
+          merge_batch(project, user, batch, result)
+          # A reimport can recover the original spelling without changing a reviewed translation.
+          prefixed = batch.filter_map { |row| row[:key] if row[:explicit_key_prefix] }
+          if prefixed.any?
+            project.entries.where(key: prefixed, explicit_key_prefix: false).update_all(explicit_key_prefix: true)
+          end
+        end
         project.import_state = "ready"
         project.updated_at = Time.current if result[:added] + result[:updated] > 0
         project.save!

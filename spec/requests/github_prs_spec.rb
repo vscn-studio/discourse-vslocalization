@@ -134,19 +134,26 @@ RSpec.describe "Localization pull request publishing" do
     stub_connection
     stub_upstream
     translated = translate("key", "新译文")
+    translate("stone", "本模组石头")
     translate("game:stone", "石头")
     translate("game:fire", "火")
+    translate("compat:stone", "兼容石头")
+    translate("demo:label:part", "复合键")
+    translate("demo:qualified", "显式前缀")
+    translate("addon:handle", "柄")
     translate("draft", "草稿", confirmed: false)
     excluded = translate("excluded", "移出")
     editor.set_included!(excluded.id, included: false, version: excluded.version)
     root = "projects/assets/demo-mod/1.2"
     language = "#{root}/demo/lang/zh-cn.json"
+    addon = "#{root}/addon/lang/zh-cn.json"
     files[language] = { "demo:key" => "旧", "keep" => "已有的", "game:fire" => "旧火" }.to_json
+    files[addon] = { "handle" => "旧柄" }.to_json
     files["#{root}/demo/README.txt"] = "Old、Another\nExisting credit note\n"
     post "#{url}/preview.json", params: params_for_pr
     preview = response.parsed_body
-    expect(preview.fetch("confirmed")).to eq(3)
-    expect(preview.fetch("files").pluck("path")).to contain_exactly(language, "#{root}/demo/README.txt", "#{root}/game/lang/zh-cn.json", "#{root}/game/README.txt")
+    expect(preview.fetch("confirmed")).to eq(8)
+    expect(preview.fetch("files").pluck("path")).to contain_exactly(language, "#{root}/demo/README.txt", addon, "#{root}/addon/README.txt")
     branch = "vsl-demo-#{preview.fetch("digest").first(16)}"
     ref_url = api("repos/#{fork}/git/ref/heads/#{branch}")
     head = nil
@@ -161,8 +168,12 @@ RSpec.describe "Localization pull request publishing" do
       body = JSON.parse(req.body)
       expect(body.fetch("base_tree")).to eq(tree)
       contents = body.fetch("tree").to_h { |row| [row.fetch("path"), writes.fetch(row.fetch("sha"))] }
-      expect(JSON.parse(contents.fetch(language))).to eq("demo:key" => "新译文", "keep" => "已有的", "game:fire" => "火")
-      expect(JSON.parse(contents.fetch("#{root}/game/lang/zh-cn.json"))).to eq("stone" => "石头")
+      expect(JSON.parse(contents.fetch(language))).to eq(
+        "demo:key" => "新译文", "keep" => "已有的", "stone" => "本模组石头", "game:stone" => "石头",
+        "game:fire" => "火", "compat:stone" => "兼容石头", "demo:label:part" => "复合键",
+        "demo:qualified" => "显式前缀"
+      )
+      expect(JSON.parse(contents.fetch(addon))).to eq("handle" => "柄")
       expect(contents.fetch("#{root}/demo/README.txt")).to eq("Old、Another、New\nExisting credit note\n")
       json_response({ sha: "merged-tree" }, 201)
     end
@@ -184,6 +195,31 @@ RSpec.describe "Localization pull request publishing" do
     editor.change!(translated.id, source: "Source", target: "审核后的修改", version: translated.version, confirm: true)
     post "#{url}/publish.json", params: params_for_pr.merge(digest: preview.fetch("digest"))
     expect(response.parsed_body["code"]).to eq("stale")
+  end
+
+  it "previews a new version with qualified keys under the actual mod ID and detects stale game directories" do
+    account
+    sign_in(owner)
+    stub_connection
+    stub_upstream
+    translate("game:worldattribute-eclipseChat", "聊天消息")
+    translate("game:incontainer-item-potionportion-archer-weak", "弱效射手药剂")
+    root = "projects/assets/demo-mod/1.2"
+    post "#{url}/preview.json", params: params_for_pr.merge(authors: "")
+    expect(response.parsed_body.fetch("files")).to eq([{ "path" => "#{root}/demo/lang/zh-cn.json", "changed" => 2 }])
+    digest = response.parsed_body.fetch("digest")
+
+    files["#{root}/Game/lang/zh-cn.json"] = { "worldattribute-eclipseChat" => "旧译文" }.to_json
+    post "#{url}/preview.json", params: params_for_pr
+    expect(response.parsed_body["code"]).to eq("reserved_domain")
+    post "#{url}/publish.json", params: params_for_pr.merge(authors: "", digest: digest)
+    expect(response.parsed_body["code"]).to eq("reserved_domain")
+    expect(a_request(:post, api("repos/#{fork}/git/blobs"))).not_to have_been_made
+
+    files.clear
+    project.update!(mod_id: "game")
+    post "#{url}/preview.json", params: params_for_pr
+    expect(response.parsed_body["code"]).to eq("reserved_domain")
   end
 
   it "reports no differences, invalid upstream files and GitHub rate limits" do

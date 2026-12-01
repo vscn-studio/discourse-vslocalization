@@ -26,6 +26,7 @@ en:
       authors: "Enter credits on one line, up to 500 characters."
       empty: "Confirm at least one included translation first."
       domain: "A confirmed key has an invalid asset domain or an empty key name."
+      reserved_domain: "The package reserves game/lang/zh-cn.json for the base game. Check the project's mod ID. If this mod version already has that file, merge it into the mod's own dictionary with game: prefixes first."
       file: "An upstream path has unsupported content, invalid JSON or an oversized file. Check the upstream files."
       stale: "Translations or the upstream revision changed. Preview the changes again."
       unchanged: "The confirmed content already matches upstream."

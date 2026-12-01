@@ -14,17 +14,18 @@ module ::DiscourseVsLocalization
       @project, @fork = project, fork
       @directory, @version = directory, version
       raise GithubFork::Error, "language" unless project.target_language == "zh-cn"
-      raise GithubFork::Error, "path" unless [directory, version].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
+      raise GithubFork::Error, "path" unless [directory, version, project.mod_id].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
+      raise GithubFork::Error, "reserved_domain" if project.mod_id.casecmp?("game")
       raise GithubFork::Error, "authors" unless authors.is_a?(String) && authors.size <= 500 && !authors.match?(/[[:cntrl:]]/)
       @authors = names(authors)
     end
 
     def preview
       @files = {}
-      rows = @project.entries.included.where(confirmed: true).order(:key).pluck(:key, :target)
+      rows = @project.entries.included.where(confirmed: true).order(:key).pluck(:key, :target, :explicit_key_prefix)
       raise GithubFork::Error, "empty" if rows.empty?
       @base = @fork.reader.get("repos/#{UPSTREAM}/git/ref/heads/#{BASE}").object.sha
-      merge_translations(rows.to_h)
+      merge_translations(rows)
       @digest = Digest::SHA256.hexdigest([@project.id, @fork.name, @base, @directory, @version, @files].to_json)
       {
         base_sha: @base, digest: @digest, confirmed: rows.size,
@@ -96,18 +97,21 @@ module ::DiscourseVsLocalization
       []
     end
 
-    def merge_translations(translations)
+    def merge_translations(rows)
       root = "projects/assets/#{@directory}/#{@version}"
-      remaining = translations.dup
+      translations = {}
+      matched = Set.new
       existing = {}
       updates = Hash.new { |h, domain| h[domain] = {} }
-      translations.each_key do |key|
+      rows.each do |key, target, _|
         domain, _, local = key.partition(":")
         raise GithubFork::Error, "domain" unless SEGMENT.match?(domain) && local.present?
+        translations[key] = target
       end
       upstream_domains(root).each do |domain|
         text = read_file("#{root}/#{domain}/lang/zh-cn.json")
         next unless text
+        raise GithubFork::Error, "reserved_domain" if domain.casecmp?("game")
         values = JSON.parse(text.delete_prefix("\uFEFF"))
         raise GithubFork::Error, "file" unless values.is_a?(Hash)
         existing[domain] = [text, values]
@@ -116,12 +120,15 @@ module ::DiscourseVsLocalization
           key = stored.include?(":") ? stored : "#{domain}:#{stored}"
           next unless translations.key?(key)
           updates[domain][stored] = translations.fetch(key)
-          remaining.delete(key)
+          matched.add(key)
         end
       end
-      remaining.each do |key, target|
+      rows.each do |key, target, prefixed|
+        next if matched.include?(key)
         domain, _, local = key.partition(":")
-        updates[domain][local] = target
+        # The packer uses the directory as the mod ID. Foreign namespaces belong in the JSON key.
+        stored = !prefixed && domain == @project.mod_id && !local.include?(":") ? local : key
+        updates[@project.mod_id][stored] = target
       end
       updates.sort.each do |domain, edits|
         text, values = existing.fetch(domain) { [nil, {}] }

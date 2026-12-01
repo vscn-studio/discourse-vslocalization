@@ -94,8 +94,10 @@ module ::DiscourseVsLocalization
         raise JSON::ParserError unless key.valid_encoding? && !key.include?("\0")
         raise JSON::ParserError if value.is_a?(String) && !value.valid_encoding?
         next unless key.present? && value.is_a?(String) && value.present?
-        key = "#{domain}:#{key}" unless key.include?(":")
-        row = @rows[key] ||= { key: key, source: "", target: "" }
+        prefixed = key.include?(":")
+        key = "#{domain}:#{key}" unless prefixed
+        row = @rows[key] ||= { key: key, source: "", target: "", explicit_key_prefix: false }
+        row[:explicit_key_prefix] ||= prefixed
         row[field] = value
         raise Invalid, I18n.t("vsl.import_limit") if @rows.size > MAX_KEYS
       end

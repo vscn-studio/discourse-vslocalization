@@ -18,11 +18,15 @@ module ::DiscourseVsLocalization
     def create!(key:, source:, target:)
       @project.with_lock do
         key = key.strip
-        key = "#{@project.mod_id}:#{key}" if key.present? && !key.include?(":")
+        prefixed = key.include?(":")
+        key = "#{@project.mod_id}:#{key}" if key.present? && !prefixed
         if @project.entries.exists?(key: key)
           raise Discourse::InvalidParameters, I18n.t("vsl.duplicate_key")
         end
-        entry = @project.entries.build(key: key, source: source, target: target, included: @project.keys_manageable_by?(@user))
+        entry = @project.entries.build(
+          key: key, source: source, target: target, explicit_key_prefix: prefixed,
+          included: @project.keys_manageable_by?(@user)
+        )
         persist!(entry, {}, "create")
       end
     end

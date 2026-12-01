@@ -122,7 +122,9 @@ Sidekiq 默认可同时翻译最多 4 组词条，实际并发数取决于可用
 2. 核对 `projects/assets` 下的模组目录名和目标**模组版本**。若需追加署名，可填入实际译者姓名。点击「预览变更」，检查目标仓库、文件路径和改动数量。
 3. 点击「提交到我的 Fork」，再点击「前往 GitHub 创建 PR」。在 GitHub 核对差异并提交。目标为 `vscn-studio/VintageStory-Chinese-Language-Package` 的 `main`。[汉化包贡献指南](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package/blob/main/CONTRIBUTING.md)
 
-每次提交从上游 `main` 建立独立分支。插件仅合并已纳入且已确认的简体中文键，按资源域写入 `projects/assets/<模组目录>/<模组版本>/<资源域>/lang/zh-cn.json`。其他键和原有译者署名会保留。预览后内容变化时需要重新预览，相同变更可重用已准备的分支。
+每次提交从上游 `main` 建立独立分支。插件仅合并已纳入且已确认的简体中文键。已有键沿用该版本上游词典中的位置和拼写。新键写入 `projects/assets/<模组目录>/<模组版本>/<实际模组ID>/lang/zh-cn.json`。例如 Alchemy 的 `game:incontainer-item-potionportion-archer-weak` 保留完整键名，写在 `alchemy/lang/zh-cn.json` 里。汉化包的 `assets/game/lang/zh-cn.json` 由游戏本体独占。其他键和原有译者署名会保留。预览后内容变化时需要重新预览，相同变更可重用已准备的分支。
+
+原文件显式写出的本模组前缀也会保留。旧项目要向新版本目录提交时，可以重新导入原语言文件，补全这些键的原始拼写。
 
 ## 运行测试
 

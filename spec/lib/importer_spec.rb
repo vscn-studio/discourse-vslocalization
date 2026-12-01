@@ -27,13 +27,13 @@ RSpec.describe DiscourseVsLocalization::Importer do
       Zip::OutputStream.open(file.path) do |zip|
         {
           "assets/demo/lang/en.json" => {
-            "existing" => "Upstream",
+            "demo:existing" => "Upstream",
             "lamp" => "Lamp",
             "game:box" => "Box"
           },
           "assets/demo/lang/zh-CN.json" => {
             "existing" => "上游译文",
-            "lamp" => "灯",
+            "demo:lamp" => "灯",
             "extra" => "扩展"
           },
           "assets/game/lang/config/worldconfig-en.json" => {
@@ -66,8 +66,13 @@ RSpec.describe DiscourseVsLocalization::Importer do
       "confirmed" => true
     )
     expect(manual.revisions.count).to eq(2)
-    expect(project.entries.find_by!(key: "demo:lamp").revisions.sole.after["target"]).to eq("灯")
-    expect(project.entries.find_by!(key: "game:weather").revisions.sole.user_id).to eq(user.id)
+    expect(manual.explicit_key_prefix).to be(true)
+    lamp = project.entries.find_by!(key: "demo:lamp")
+    expect(lamp.explicit_key_prefix).to be(true)
+    expect(lamp.revisions.sole.after["target"]).to eq("灯")
+    weather = project.entries.find_by!(key: "game:weather")
+    expect(weather.explicit_key_prefix).to be(false)
+    expect(weather.revisions.sole.user_id).to eq(user.id)
     expect(project.entries.find_by!(key: "demo:extra").source).to eq("")
   end
 
