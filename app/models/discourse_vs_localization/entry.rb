@@ -28,5 +28,15 @@ module ::DiscourseVsLocalization
     def payload
       slice(:id, :key, :version, :included).merge(snapshot)
     end
+
+    # Callers hold the project lock and save counters in the same transaction.
+    def self.write_with_revisions!(attributes, revisions, update_only:)
+      return if attributes.empty?
+      saved = upsert_all(
+        attributes, unique_by: %i[project_id key], update_only: update_only,
+        returning: %w[id key], record_timestamps: false
+      )
+      Revision.insert_all!(saved.map { |row| revisions.fetch(row["key"]).merge(entry_id: row["id"]) })
+    end
   end
 end

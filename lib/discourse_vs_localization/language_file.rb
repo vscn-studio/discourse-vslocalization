@@ -13,5 +13,22 @@ module ::DiscourseVsLocalization
       raise JSON::ParserError unless values.is_a?(Hash)
       values
     end
+
+    def self.key(domain, stored)
+      stored.include?(":") ? stored : "#{domain}:#{stored}"
+    end
+
+    def self.stored_key(domain, key, prefixed)
+      namespace, separator, local = key.partition(":")
+      return local if !prefixed && namespace == domain && separator.present? && !local.include?(":")
+      key
+    end
+
+    def self.dump(values, original)
+      indent = original&.match(/^[ \t]+(?=")/)&.to_s || "  "
+      content = JSON.pretty_generate(values, indent: indent) + "\n"
+      content = content.gsub("\n", "\r\n") if original&.include?("\r\n")
+      original&.start_with?("\uFEFF") ? "\uFEFF#{content}" : content
+    end
   end
 end

@@ -120,7 +120,7 @@ module ::DiscourseVsLocalization
         existing[domain] = [text, values]
         # A mod's own dictionary can contain qualified game: keys as well as local keys.
         values.each_key do |stored|
-          key = stored.include?(":") ? stored : "#{domain}:#{stored}"
+          key = LanguageFile.key(domain, stored)
           next unless translations.key?(key)
           updates[domain][stored] = translations.fetch(key)
           matched.add(key)
@@ -128,9 +128,8 @@ module ::DiscourseVsLocalization
       end
       rows.each do |key, target, prefixed|
         next if matched.include?(key)
-        domain, _, local = key.partition(":")
         # The packer uses the directory as the mod ID. Foreign namespaces belong in the JSON key.
-        stored = !prefixed && domain == @project.mod_id && !local.include?(":") ? local : key
+        stored = LanguageFile.stored_key(@project.mod_id, key, prefixed)
         updates[@project.mod_id][stored] = target
       end
       updates.sort.each do |domain, edits|
@@ -145,10 +144,7 @@ module ::DiscourseVsLocalization
     def write_language(path, original, values, edits)
       changed = edits.count { |key, target| values[key] != target }
       return if changed.zero?
-      indent = original&.match(/^[ \t]+(?=")/)&.to_s || "  "
-      content = JSON.pretty_generate(values.merge(edits), indent: indent) + "\n"
-      content = content.gsub("\n", "\r\n") if original&.include?("\r\n")
-      content = "\uFEFF#{content}" if original&.start_with?("\uFEFF")
+      content = LanguageFile.dump(values.merge(edits), original)
       raise GithubFork::Error, "file" if content.bytesize > MAX_BLOB_BYTES
       @files[path] = { changed: changed, content: content }
     end

@@ -1,7 +1,9 @@
 zh_CN:
   site_settings:
+    vslocalization_repository_sync_enabled: "启用汉化仓库双向同步。GitHub App 需在上游仓库安装并有权直接写入 main。"
+    vslocalization_repository_push_hour_utc: "每日提交已确认译文的 UTC 小时（0 至 23）。默认 0 对应北京时间 08:00。"
     vslocalization_github_app_slug: "推送 PR 使用的 GitHub App 的 URL 短名（github.com/apps/ 后的部分）。"
-    vslocalization_github_app_id: "用于个人 Fork 写入的 GitHub App 数字 App ID。"
+    vslocalization_github_app_id: "用于仓库同步或个人 Fork 提交的 GitHub App 数字 App ID。"
     vslocalization_github_private_key: "GitHub App 的 PEM 私钥，包含起始和结束行。"
     vslocalization_delete_project_allowed_groups: "可以管理用户新增键、永久删除本地化项目及其修订历史的群组。默认为管理员。项目创建者也可管理自己项目的新增键。"
     vslocalization_enabled: "启用复古物语本地化协作页面 /l10n。"
@@ -14,6 +16,18 @@ zh_CN:
     vslocalization_ai_prompt: "提供给 AI 的额外翻译与校对要求。"
     vslocalization_ai_glossary: "用于 AI 校对的术语表，每行填写一个原文与推荐译文。"
   vsl:
+    repository_errors:
+      setup: "请配置仓库 GitHub App 的 App ID 和 PEM 私钥。"
+      permission: "请授予已安装的 GitHub App 仓库 Contents 读写权限。"
+      installation: "未找到仓库安装或所需的 Git 对象，请检查 GitHub App 安装和仓库访问权限。"
+      access: "GitHub 拒绝同步，请检查 App 凭据、仓库授权和 main 分支规则。"
+      rate: "GitHub 已限流，后台将在后续轮询中重试。"
+      api: "GitHub 请求失败，后台将在后续轮询中重试。"
+      ref: "GitHub 未接受提交，请检查分支规则。若 main 已更新，后台将重新合并。"
+      stale: "提交准备期间项目有新修改，后台将重新读取。"
+      file: "仓库语言文件或 Git 目录不完整、超过限制或包含无法导入的数据。"
+      busy: "仓库正在同步，请稍后保存绑定。"
+      game_snapshot: "新游戏版本需要完整的本体译文，请先确认所有纳入项目的键。"
     base_game: "复古物语本体"
     github_errors:
       login: "请先启用站点 GitHub 登录，并在个人账户设置中关联 GitHub。"

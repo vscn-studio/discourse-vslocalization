@@ -12,6 +12,12 @@ vslocalization:
     default: ""
     secret: true
     textarea: true
+  vslocalization_repository_sync_enabled:
+    default: false
+  vslocalization_repository_push_hour_utc:
+    default: 0
+    min: 0
+    max: 23
   vslocalization_delete_project_allowed_groups:
     type: group_list
     default: "1"

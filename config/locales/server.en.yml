@@ -1,7 +1,9 @@
 en:
   site_settings:
+    vslocalization_repository_sync_enabled: "Synchronize translations with the upstream repository using a GitHub App authorized to push directly to main."
+    vslocalization_repository_push_hour_utc: "UTC hour for the daily commit of confirmed translations (0 to 23)."
     vslocalization_github_app_slug: "URL slug of the publishing GitHub App (the part after github.com/apps/)."
-    vslocalization_github_app_id: "Numeric App ID of the GitHub App used to write to personal forks."
+    vslocalization_github_app_id: "Numeric App ID of the GitHub App used for repository sync or personal fork commits."
     vslocalization_github_private_key: "GitHub App PEM private key including its beginning and ending lines."
     vslocalization_delete_project_allowed_groups: "Groups allowed to manage user-added keys and permanently delete localization projects. Defaults to admins. Project creators can also manage their own project's user-added keys."
     vslocalization_enabled: "Enable Vintage Story localization at /l10n."
@@ -14,6 +16,18 @@ en:
     vslocalization_ai_prompt: "Additional translation and proofreading instructions for AI suggestions."
     vslocalization_ai_glossary: "Terminology glossary for AI proofreading. Enter one source term and preferred translation per line."
   vsl:
+    repository_errors:
+      setup: "Configure the repository GitHub App ID and PEM private key."
+      permission: "Grant the installed GitHub App read and write Contents permission."
+      installation: "The installation or a required Git object was not found. Check the app installation and repository access."
+      access: "GitHub denied synchronization. Check app credentials, repository access and main branch rules."
+      rate: "GitHub rate-limited the request. The worker will retry."
+      api: "The GitHub request failed. The worker will retry."
+      ref: "GitHub rejected the commit. Check branch rules. If main advanced, the worker will reconcile its changes."
+      stale: "The workspace changed during publication. The worker will read it again."
+      file: "The repository tree or language file is incomplete, exceeds the size limit or contains unsupported data."
+      busy: "Repository sync is running. Try saving the binding again shortly."
+      game_snapshot: "Confirm all included keys to publish a complete snapshot for a new base-game version."
     base_game: "Vintage Story (base game)"
     github_errors:
       login: "Enable GitHub logins and link a GitHub account in your forum preferences."

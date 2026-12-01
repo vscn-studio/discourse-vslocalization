@@ -76,6 +76,8 @@ RAILS_ENV=development bundle exec rake db:migrate
 | `vslocalization_delete_project_allowed_groups` | `admins` | 可管理用户新增键和删除整个项目的群组 |
 | `vslocalization_source_language`               | `en`     | 新项目的来源语言                      |
 | `vslocalization_target_language`               | `zh-cn`  | 新项目的目标语言                      |
+| `vslocalization_repository_sync_enabled` | `false` | 自动从汉化包的 `main` 导入，并由机器人每天直接提交已确认译文 |
+| `vslocalization_repository_push_hour_utc` | `0` | 每天写回的 UTC 小时（0 至 23），默认对应北京时间 08:00 |
 | `vslocalization_ai_enabled`                    | `true`   | 社区 AI 和个人 AI 的总开关 |
 | `vslocalization_community_ai_suggestions_enabled` | `true` | 允许「AI 翻译与校对」使用社区模型 |
 | `vslocalization_community_ai_bulk_enabled` | `false` | 允许「一键全部 AI 翻译」使用社区模型 |
@@ -106,7 +108,27 @@ Sidekiq 默认可同时翻译最多 4 组词条，实际并发数取决于可用
 
 提示词也包含游戏格式的示例，如 `Temperature: {0:0.#}°C` 译为 `温度：{0:0.#}°C`。术语依据汉化包的分类词表、本体和模组语言文件整理。[复古物语译名标准化](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
 
-## 向汉化包提交 PR
+## 与汉化包双向同步
+
+启用后，玩家使用论坛账号编辑并确认译文，Sidekiq 负责与汉化包 `main` 同步。玩家无需关联 GitHub 账号、创建 Fork 或提交 PR。[汉化包仓库](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package)
+
+**管理员配置**
+
+1. 更新插件并运行数据库迁移，确保 Sidekiq 正常运行。
+2. 在 GitHub App 的仓库权限中将 **Contents** 设为 **Read and write**，将 App 安装到 `vscn-studio/VintageStory-Chinese-Language-Package`。如果 `main` 有强制 PR 或其他分支规则，请在适用规则中允许该 App 直接提交。自动同步使用安装令牌，可关闭 Webhook。
+3. 在论坛后台填写 `vslocalization_github_app_id`（数字 App ID）和 `vslocalization_github_private_key`（完整 PEM 私钥），启用 `vslocalization_enabled` 和 `vslocalization_repository_sync_enabled`。需要调整写回时间时，修改 `vslocalization_repository_push_hour_utc`。
+4. 已有站内项目由站点管理员在协作页「仓库同步」里核对目录和版本，点击「保存版本绑定」。尚未收录的新模组也可以先在论坛创建项目、导入语言文件，再绑定要发布的模组版本。
+
+**同步规则**
+
+- 后台每 15 分钟检查一次 `main`。其他来源的 PR 合并后，其原文和译文会在后续轮询中导入，仓库已有的译文视为已确认。只有中文文件的项目可在协作页补充导入对应版本的原文。
+- 首次发现新模组 ID 时，从含来源语言文件或 `zh-cn.json` 的版本中选取最高版本，自动创建一个项目。以后出现其他版本时，已有项目继续跟踪绑定版本。游戏本体使用 ID `game`，路径为 `projects/game/<游戏版本>/assets/game/lang/zh-cn.json`。解除绑定会停止同步，站点管理员可随时重新绑定。
+- 每天在设定时刻后的首次轮询中，机器人会把所有绑定项目里已纳入、已确认且有变更的简体中文译文合并为一次提交。草稿和待纳入键留在论坛。当天汇总之后确认的译文进入次日提交。新游戏版本应先导入完整词典并确认所有纳入键，再发布第一份本体快照；已有本体中文文件支持逐条更新。
+- 在两边修改了同一个字段时，协作页显示「处理同步冲突」。协作者逐项对照后可保留论坛内容或采用仓库内容。其余键照常同步。仓库移除的键会从协作列表归档并保留历史；绑定版本的原文与译文文件均被删除时，机器人暂停向该版本写回。同步状态、错误与最近一次提交可在「仓库同步」中查看。
+
+## 手动提交 PR
+
+自动同步关闭时，协作页提供原有的「推送 PR」向导。
 
 协作页顶部显示模组、语言方向和确认进度。常用的保存、确认和 AI 操作位于进度下方。「项目工具」中可以导入文件、添加语言键、管理新增键或删除项目，具体操作取决于用户权限。
 

@@ -60,18 +60,8 @@ module ::DiscourseVsLocalization
         project.translated_count += 1 if previous["target"].blank? && entry.target.present?
         project.confirmed_count -= 1 if previous["confirmed"]
       end
-      return if attributes.empty?
-      # The project lock also serializes manual edits. Write all revisions with their actual entry IDs.
-      saved =
-        Entry.upsert_all(
-          attributes,
-          unique_by: %i[project_id key],
-          update_only: %i[source target confirmed version updated_at],
-          returning: %w[id key],
-          record_timestamps: false
-        )
-      Revision.insert_all!(
-        saved.map { |entry| revisions.fetch(entry["key"]).merge(entry_id: entry["id"]) }
+      Entry.write_with_revisions!(
+        attributes, revisions, update_only: %i[source target confirmed version updated_at]
       )
     end
     private_class_method :merge_batch

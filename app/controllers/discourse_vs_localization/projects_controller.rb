@@ -81,6 +81,8 @@ module ::DiscourseVsLocalization
                  project: project.summary,
                  reviewed_at: reviewed_at.iso8601(6),
                  can_manage_keys: project.keys_manageable_by?(current_user),
+                 repository_sync: RepositorySync.enabled?,
+                 repository_conflicts: RepositorySync.enabled? && RepositoryBinding.conflicted_entries(project).exists?,
                  can_edit: Project.editable_by?(current_user),
                  can_delete: Project.deletable_by?(current_user),
                  ai_enabled: single_error.nil?,

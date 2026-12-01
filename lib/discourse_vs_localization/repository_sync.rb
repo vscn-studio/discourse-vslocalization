@@ -1,0 +1,190 @@
+# frozen_string_literal: true
+
+module ::DiscourseVsLocalization
+  class RepositorySync
+    DISCOVERY = "repository-discovery"
+    ERROR = "repository-sync-error"
+    EXPORT_DAY = "repository-export-day"
+    PENDING_PUSH = "repository-pending-push"
+
+    def self.enabled?
+      SiteSetting.vslocalization_enabled && SiteSetting.vslocalization_repository_sync_enabled
+    end
+
+    def initialize(repo = GithubRepository.new)
+      @repo = repo
+    end
+
+    def run
+      return unless self.class.enabled?
+      RepositoryBinding.exclusive { synchronize }
+    rescue GithubFork::Error => e
+      record_error(e.code)
+    rescue Octokit::TooManyRequests, Octokit::TooManyLoginAttempts
+      record_error("rate")
+    rescue Octokit::NotFound
+      record_error("installation")
+    rescue Octokit::Unauthorized, Octokit::Forbidden
+      record_error("access")
+    rescue Octokit::Conflict, Octokit::UnprocessableEntity
+      record_error("ref")
+    rescue Octokit::ClientError => e
+      record_error(e.response_status == 429 ? "rate" : "api")
+    rescue Octokit::Error, Faraday::Error, Timeout::Error
+      record_error("api")
+    end
+
+    private
+
+    def synchronize
+      head = @repo.head
+      recover_push(head)
+      now = Time.current.utc
+      day = now.to_date.iso8601
+      due = now.hour >= SiteSetting.vslocalization_repository_push_hour_utc &&
+        PluginStore.get(PLUGIN_NAME, EXPORT_DAY) != day
+      discovery = PluginStore.get(PLUGIN_NAME, DISCOVERY) || {}
+      bindings = RepositoryBinding.all
+      if discovery["head"] == head && !due && !bindings.where("last_read_commit IS DISTINCT FROM ?", head).exists?
+        clear_error
+        return
+      end
+      files = @repo.files(head)
+      discover(files, discovery, head) if discovery["head"] != head
+      changes = bindings.includes(:project).find_each.filter_map do |binding|
+        sync_binding(binding, head, files, publish: due)
+      end
+      if due
+        if changes.empty?
+          PluginStore.set(PLUGIN_NAME, EXPORT_DAY, day)
+        else
+          publish!(head, changes, day)
+        end
+      end
+      clear_error
+    end
+
+    def sync_binding(binding, head, files, publish:)
+      merge = RepositoryMerge.new(binding)
+      path = binding.language_path("zh-cn")
+      if binding.last_read_commit != head
+        source = files[binding.language_path(binding.project.source_language)]
+        merge.pull!(@repo, head, source, files[path])
+      end
+      return unless publish && !binding.missing?
+      # Capture the workspace version before reading its confirmed entries.
+      binding.reload
+      stamp = binding.project.updated_at
+      content = merge.outbound(@repo.text(binding.target_blob))
+      unless content
+        binding.update!(last_error: nil) if binding.last_error
+        return
+      end
+      raise GithubFork::Error, "file" if content.bytesize > GithubExport::MAX_BLOB_BYTES
+      { binding: binding, updated_at: stamp, binding_stamp: binding.updated_at, path: path, content: content }
+    rescue ActiveRecord::RecordNotFound
+      raise if RepositoryBinding.exists?(binding.id)
+      nil
+    rescue JSON::ParserError, EncodingError, ActiveRecord::RecordInvalid
+      binding.record_error!("file")
+      nil
+    rescue GithubFork::Error => e
+      raise unless %w[file game_snapshot].include?(e.code)
+      binding.record_error!(e.code)
+      nil
+    end
+
+    def discover(files, previous, head)
+      found = {}
+      source = SiteSetting.vslocalization_source_language.downcase.tr("_", "-")
+      source = "en" if source == "zh-cn"
+      filenames = ["#{source}.json", "zh-cn.json"]
+      files.each_key do |path|
+        parts = path.split("/")
+        next unless parts.length == 7 && parts[0] == "projects" && parts[5] == "lang"
+        next unless filenames.include?(parts.last)
+        if parts[1] == "assets" && parts[4] != "game"
+          directory, version, mod_id = parts[2, 3]
+        elsif parts[1] == "game" && parts[3, 2] == %w[assets game]
+          directory = mod_id = "game"
+          version = parts[2]
+        else
+          next
+        end
+        next unless /\A[a-z][a-z0-9]{0,63}\z/.match?(mod_id) &&
+          [directory, version].all? { |s| GithubExport::SEGMENT.match?(s) }
+        # Compare prerelease numbers numerically. A binding is chosen only on first discovery.
+        number = version.delete_prefix("v").split("+", 2).first
+        rank = [Gem::Version.correct?(number) ? Gem::Version.new(number) : Gem::Version.new(0), version, directory]
+        found[mod_id] = [rank, directory, version] if !found.key?(mod_id) || (rank <=> found[mod_id].first).positive?
+      end
+      seen = previous.fetch("ids", [])
+      (found.keys - seen).each do |mod_id|
+        _, directory, version = found.fetch(mod_id)
+        next if Project.exists?(mod_id: mod_id)
+        Project.transaction do
+          project = Project.create!(mod_id: mod_id, source_language: source, target_language: "zh-cn")
+          RepositoryBinding.create!(project: project, directory: directory, version: version)
+        end
+      rescue ActiveRecord::RecordNotUnique
+        raise unless Project.exists?(mod_id: mod_id)
+      end
+      PluginStore.set(PLUGIN_NAME, DISCOVERY, { "head" => head, "ids" => seen | found.keys })
+    end
+
+    def publish!(parent, changes, day)
+      commit = @repo.prepare_commit(parent, changes, day)
+      # GitHub can accept the ref update even when the response never reaches this worker.
+      push = {
+        "parent" => parent, "commit" => commit, "day" => day,
+        "blobs" => changes.to_h { |change| [change.fetch(:binding).id.to_s, change.fetch(:blob)] }
+      }
+      PluginStore.set(PLUGIN_NAME, PENDING_PUSH, push)
+      RepositoryBinding.transaction do
+        # Keep locks only for final validation and the fast-forward, not blob uploads.
+        projects = Project.where(id: changes.map { |c| c[:binding].project_id }).order(:id).lock.index_by(&:id)
+        changes.each do |change|
+          link = change.fetch(:binding)
+          project = projects[link.project_id]
+          raise GithubFork::Error, "stale" unless project && project.updated_at == change[:updated_at] &&
+            link.reload.updated_at == change[:binding_stamp]
+        end
+        raise GithubFork::Error, "stale" unless self.class.enabled?
+        @repo.advance!(commit)
+        finish_push(push)
+      end
+    end
+
+    def recover_push(head)
+      push = PluginStore.get(PLUGIN_NAME, PENDING_PUSH)
+      return unless push
+      landed = head == push["commit"] ||
+        (head != push["parent"] && @repo.ancestor?(push["commit"], head))
+      if landed
+        RepositoryBinding.transaction { finish_push(push) }
+      else
+        PluginStore.remove(PLUGIN_NAME, PENDING_PUSH)
+      end
+    end
+
+    def finish_push(push)
+      push.fetch("blobs").each do |id, blob|
+        RepositoryBinding.where(id: id).update_all(
+          target_blob: blob, last_push_commit: push.fetch("commit"), last_read_commit: push.fetch("commit"),
+          last_read_at: Time.current, last_error: nil, updated_at: Time.current
+        )
+      end
+      PluginStore.set(PLUGIN_NAME, EXPORT_DAY, push.fetch("day"))
+      PluginStore.remove(PLUGIN_NAME, PENDING_PUSH)
+    end
+
+    def record_error(code)
+      PluginStore.set(PLUGIN_NAME, ERROR, code)
+      Rails.logger.warn("VS localization repository synchronization: #{code}")
+    end
+
+    def clear_error
+      PluginStore.remove(PLUGIN_NAME, ERROR) if PluginStore.get(PLUGIN_NAME, ERROR)
+    end
+  end
+end

@@ -49,10 +49,7 @@ module ::DiscourseVsLocalization
       @name = "#{owner}/#{repository}"
       raise Error, "fork" if @name.casecmp?(UPSTREAM)
 
-      now = Time.now.to_i
-      key = OpenSSL::PKey::RSA.new(SiteSetting.vslocalization_github_private_key)
-      jwt = JWT.encode({ iat: now - 60, exp: now + 540, iss: SiteSetting.vslocalization_github_app_id }, key, "RS256")
-      app = Octokit::Client.new(**OPTIONS, bearer_token: jwt)
+      app = self.class.app_client
       installation = app.find_repository_installation(@name)
       raise Error, "owner" unless installation.account.id.to_s == @account.provider_uid.to_s
       raise Error, "permission" unless installation.permissions.contents == "write"
@@ -79,6 +76,18 @@ module ::DiscourseVsLocalization
 
     def remember!
       @user.with_lock { PluginStore.set(PLUGIN_NAME, preference_key, name) }
+    end
+
+    def self.app_client
+      id = SiteSetting.vslocalization_github_app_id
+      pem = SiteSetting.vslocalization_github_private_key
+      raise Error, "setup" if id.blank? || pem.blank?
+      now = Time.now.to_i
+      key = OpenSSL::PKey::RSA.new(pem)
+      jwt = JWT.encode({ iat: now - 60, exp: now + 540, iss: id }, key, "RS256")
+      Octokit::Client.new(**OPTIONS, bearer_token: jwt)
+    rescue OpenSSL::PKey::PKeyError, JWT::EncodeError
+      raise Error, "setup"
     end
 
     private

@@ -684,6 +684,23 @@
   margin: 0.5rem 0;
 }
 
+.vsl-repository-sync code,
+.vsl-sync-conflict h3 {
+  overflow-wrap: anywhere;
+}
+
+.vsl-sync-conflict {
+  border-top: 1px solid var(--primary-low);
+  padding-block: 0.75em;
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 12em;
+    overflow-y: auto;
+  }
+}
+
 .vsl-details dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

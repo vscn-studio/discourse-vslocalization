@@ -60,7 +60,7 @@ module ::DiscourseVsLocalization
         return entry if entry.included? == included
         raise Conflict.new(entry) unless entry.version.to_s == version.to_s
         before = entry.snapshot.merge(included: entry.included?)
-        entry.update!(included: included, version: entry.version + 1)
+        entry.update!(included: included, repository_archived: false, version: entry.version + 1)
         entry.revisions.create!(
           user: @user, version: entry.version, action: included ? "include" : "exclude",
           before: before, after: entry.snapshot.merge(included: included)

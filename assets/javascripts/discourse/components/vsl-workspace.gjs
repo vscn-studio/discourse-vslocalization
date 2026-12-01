@@ -15,6 +15,7 @@ import { i18n } from "discourse-i18n";
 import VslAddEntry from "./modal/vsl-add-entry";
 import VslAddedKeys from "./modal/vsl-added-keys";
 import VslGithubPr from "./modal/vsl-github-pr";
+import VslRepositorySync from "./modal/vsl-repository-sync";
 import VslImportFile from "./modal/vsl-import-file";
 import VslAiBatch from "./vsl-ai-batch";
 import VslEntry from "./vsl-entry";
@@ -139,8 +140,9 @@ export default class VslWorkspace extends Component {
   }
 
   @action
-  pushPr() {
-    this.modal.show(VslGithubPr, { model: { project: this.project } });
+  openRepository() {
+    const component = this.args.data.repository_sync ? VslRepositorySync : VslGithubPr;
+    this.modal.show(component, { model: { project: this.project, refresh: this.refresh } });
   }
 
   get project() {
@@ -252,8 +254,11 @@ export default class VslWorkspace extends Component {
             <DButton
               class="btn-primary"
               @icon="cloud-arrow-up"
-              @label="vsl.push"
-              @action={{this.pushPr}}
+              @label={{if @data.repository_sync
+                (if @data.repository_conflicts "vsl.sync.needs_review" "vsl.sync.title")
+                "vsl.push"
+              }}
+              @action={{this.openRepository}}
             />
             <DMenu
               @identifier="vsl-project-tools"

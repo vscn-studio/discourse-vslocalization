@@ -76,6 +76,8 @@ Search the admin settings for `vslocalization` and enable `vslocalization_enable
 | `vslocalization_delete_project_allowed_groups` | `admins` | Groups allowed to manage user-added keys and delete projects |
 | `vslocalization_source_language`               | `en`     | Source language for new projects                               |
 | `vslocalization_target_language`               | `zh-cn`  | Target language for new projects                               |
+| `vslocalization_repository_sync_enabled` | `false` | Import from the translation package’s `main` branch and commit confirmed translations daily |
+| `vslocalization_repository_push_hour_utc` | `0` | Daily publishing hour in UTC, from 0 to 23 (default 00:00 UTC) |
 | `vslocalization_ai_enabled`                    | `true`   | Master switch for community and personal AI |
 | `vslocalization_community_ai_suggestions_enabled` | `true` | Allow the community model for individual suggestions and proofreading |
 | `vslocalization_community_ai_bulk_enabled` | `false` | Allow the community model for bulk translation |
@@ -104,7 +106,27 @@ For English-to-Simplified-Chinese projects, enter the contents of each file in t
 
 Each translation request sends both settings in full. For models with a smaller context window, select the glossary sections relevant to your mods. The glossary draws on the VSCN terminology project and bilingual game and mod files. [VSCN terminology](https://vscn-studio.github.io/VintageStory-Chinese-Language-Package/docs/terminology/)
 
-## Submit a package PR
+## Sync with the translation package
+
+With repository sync enabled, contributors edit and confirm translations using their forum accounts. Sidekiq reads from and writes to the package’s `main` branch. Contributors do not need a GitHub login, personal fork or pull request. [Translation package repository](https://github.com/vscn-studio/VintageStory-Chinese-Language-Package)
+
+**Site setup**
+
+1. Update the plugin, run the database migrations and make sure Sidekiq is running.
+2. Give the GitHub App **Read and write** access to **Contents** and install it on `vscn-studio/VintageStory-Chinese-Language-Package`. If rules on `main` require a PR or restrict pushes, allow this App to commit directly under those rules. The plugin uses installation tokens and can run with webhooks disabled.
+3. Set `vslocalization_github_app_id` to the numeric App ID and `vslocalization_github_private_key` to the full PEM private key. Enable `vslocalization_enabled` and `vslocalization_repository_sync_enabled`. Set `vslocalization_repository_push_hour_utc` to change the publishing hour.
+4. For existing forum projects, a site admin opens **Repository sync** in the workspace, checks the directory and version, and saves the binding. For a mod that is new to the package, create the forum project, import its files and bind the mod version to publish.
+
+**What gets synchronized**
+
+- Sidekiq checks `main` every 15 minutes. Changes from an external PR arrive after it merges. The workspace imports source text and treats translations from the repository as confirmed. When a version has only a Chinese dictionary, contributors can import the corresponding source file in the workspace.
+- On first discovery, a new mod ID gets one workspace bound to the highest version containing the source dictionary or `zh-cn.json`. Existing projects keep their bound version when another version appears. The base game uses the `game` project and `projects/game/<game-version>/assets/game/lang/zh-cn.json`. An admin can unbind a project to stop syncing it or bind it again later.
+- On the first poll at or after the publishing hour, changed, included and confirmed Simplified Chinese translations across projects go into one commit. Drafts and pending user-added keys stay on the forum. Changes confirmed after the daily run are eligible the following day. Import the full dictionary and confirm every included key before publishing the first snapshot for a new game version. Existing game snapshots accept individual corrections.
+- When both sides change the same field, **Resolve sync conflicts** lets editors compare both versions and choose which one to keep. Other keys keep syncing. Entries removed upstream are archived with their history. If both language files disappear from a bound version, publishing to it pauses. **Repository sync** shows the last read, latest publishing commit and any errors.
+
+## Submit a package PR manually
+
+With automatic synchronization disabled, contributors can use the **Push PR** wizard.
 
 The workspace header shows the project, languages and confirmation progress. Save, confirm and AI actions sit below it. **Project tools** contains import, add key, key management and deletion according to the user's permissions.
 
