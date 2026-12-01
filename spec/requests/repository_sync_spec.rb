@@ -328,4 +328,27 @@ RSpec.describe "Scheduled repository synchronization" do
     sync.run
     expect(links.count).to eq(0)
   end
+
+  it "shows the last failing Git resource, handles legacy 404s and clears the error after a successful poll" do
+    file(source, { box: "Box" })
+    sync.run
+    sign_in(player)
+    store = DiscourseVsLocalization::PLUGIN_NAME
+    error_key = DiscourseVsLocalization::RepositorySync::ERROR
+    PluginStore.set(store, error_key, "installation")
+    get "#{url}.json"
+    expect(response.parsed_body.fetch("error")).to eq(I18n.t("vsl.repository_errors.installation"))
+
+    state[:head] = "next-main"
+    resource = "git/trees/missing-sha"
+    expect(repo).to receive(:files).once.and_raise(DiscourseVsLocalization::GithubRepository::MissingResource.new("git_read", resource))
+    sync.run
+    get "#{url}.json"
+    expect(response.parsed_body.fetch("error")).to eq(I18n.t("vsl.repository_errors.git_read", resource: resource))
+
+    expect(repo).to receive(:files).once.and_return(files.dup)
+    sync.run
+    get "#{url}.json"
+    expect(response.parsed_body).not_to have_key("error")
+  end
 end

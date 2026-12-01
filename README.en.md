@@ -124,6 +124,23 @@ With repository sync enabled, contributors edit and confirm translations using t
 - On the first poll at or after the publishing hour, changed, included and confirmed Simplified Chinese translations across projects go into one commit. Drafts and pending user-added keys stay on the forum. Changes confirmed after the daily run are eligible the following day. Import the full dictionary and confirm every included key before publishing the first snapshot for a new game version. Existing game snapshots accept individual corrections.
 - When both sides change the same field, **Resolve sync conflicts** lets editors compare both versions and choose which one to keep. Other keys keep syncing. Entries removed upstream are archived with their history. If both language files disappear from a bound version, publishing to it pauses. **Repository sync** shows the last read, latest publishing commit and any errors.
 
+### Diagnose a 404 with the App installed
+
+**Repository sync** displays the last background job’s result. After a GitHub access change, the next 15-minute poll updates the status. To check the forum’s App identity immediately, run this read-only check from `/var/www/discourse` inside the Discourse container.
+
+```sh
+bundle exec rails runner '
+  app = DiscourseVsLocalization::GithubFork.app_client
+  identity = app.get("app")
+  puts "App: #{identity.slug} (ID #{identity.id})"
+  install = app.find_repository_installation(DiscourseVsLocalization::GithubFork::UPSTREAM)
+  puts "Installation: #{install.id}, Contents: #{install.permissions.contents}"
+  puts "main: #{DiscourseVsLocalization::GithubRepository.new.head}"
+'
+```
+
+The first line should identify the App installed on `vscn-studio`. If `/installation` then returns 404, check that this App’s installation on the organization includes `VintageStory-Chinese-Language-Package`. The output should show `Contents: write`. After the installation ID, any failure identifies the token or branch endpoint. A commit SHA for `main` confirms that the forum can read the branch with the installation’s credentials. Repository sync status and Discourse’s `/logs` identify failures reading Git objects or writing changes.
+
 ## Submit a package PR manually
 
 With automatic synchronization disabled, contributors can use the **Push PR** wizard.

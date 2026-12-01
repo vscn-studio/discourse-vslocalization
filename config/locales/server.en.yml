@@ -19,7 +19,12 @@ en:
     repository_errors:
       setup: "Configure the repository GitHub App ID and PEM private key."
       permission: "Grant the installed GitHub App read and write Contents permission."
-      installation: "The installation or a required Git object was not found. Check the app installation and repository access."
+      installation: "The last sync received a GitHub 404. The previous plugin version did not record the endpoint. The next background sync will update this status."
+      app_installation: "GitHub could not find this app’s installation on vscn-studio/VintageStory-Chinese-Language-Package (404). Check the forum’s numeric App ID and the repositories selected in the organization’s installation settings."
+      installation_token: "The app installation was found, but GitHub returned 404 when issuing its token (%{resource}). Check that the installation is active and includes the translation repository."
+      main_ref: "An installation token was obtained, but GitHub returned 404 reading main (%{resource}). Check the repository selected for the installation and the branch name."
+      git_read: "GitHub returned 404 while reading %{resource}. Check that the Git object is still accessible in the translation repository."
+      git_write: "GitHub returned 404 while writing %{resource}. Check the installation’s Contents write permission on the translation repository and the target ref."
       access: "GitHub denied synchronization. Check app credentials, repository access and main branch rules."
       rate: "GitHub rate-limited the request. The worker will retry."
       api: "The GitHub request failed. The worker will retry."

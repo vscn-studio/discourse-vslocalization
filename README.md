@@ -126,6 +126,23 @@ Sidekiq 默认可同时翻译最多 4 组词条，实际并发数取决于可用
 - 每天在设定时刻后的首次轮询中，机器人会把所有绑定项目里已纳入、已确认且有变更的简体中文译文合并为一次提交。草稿和待纳入键留在论坛。当天汇总之后确认的译文进入次日提交。新游戏版本应先导入完整词典并确认所有纳入键，再发布第一份本体快照；已有本体中文文件支持逐条更新。
 - 在两边修改了同一个字段时，协作页显示「处理同步冲突」。协作者逐项对照后可保留论坛内容或采用仓库内容。其余键照常同步。仓库移除的键会从协作列表归档并保留历史；绑定版本的原文与译文文件均被删除时，机器人暂停向该版本写回。同步状态、错误与最近一次提交可在「仓库同步」中查看。
 
+### 排查已安装 App 仍显示 404
+
+「仓库同步」显示最近一次后台任务的结果。调整 GitHub 授权后，下一次 15 分钟轮询会更新状态。要立即核对论坛使用的 App，可在 Discourse 容器的 `/var/www/discourse` 运行以下只读检查。
+
+```sh
+bundle exec rails runner '
+  app = DiscourseVsLocalization::GithubFork.app_client
+  identity = app.get("app")
+  puts "App: #{identity.slug} (ID #{identity.id})"
+  install = app.find_repository_installation(DiscourseVsLocalization::GithubFork::UPSTREAM)
+  puts "Installation: #{install.id}, Contents: #{install.permissions.contents}"
+  puts "main: #{DiscourseVsLocalization::GithubRepository.new.head}"
+'
+```
+
+第一行应显示安装在 `vscn-studio` 的 App。若接着在 `/installation` 收到 404，请在组织的 GitHub App 安装设置中核对该 App 获准访问的仓库是否包含 `VintageStory-Chinese-Language-Package`。输出应显示 `Contents: write`。若已列出安装 ID，接下来的错误会标明签发令牌或读取分支的接口。若输出了 `main` 的提交 SHA，说明论坛能以这个安装的身份读到分支；后续 Git 对象或写入错误可在同步状态和 Discourse 的 `/logs` 中查看。
+
 ## 手动提交 PR
 
 自动同步关闭时，协作页提供原有的「推送 PR」向导。

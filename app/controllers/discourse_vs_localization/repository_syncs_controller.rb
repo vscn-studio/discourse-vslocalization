@@ -22,8 +22,11 @@ module ::DiscourseVsLocalization
           status.merge!(page.merge(items: page[:items].flatten))
         end
       end
-      code = link&.last_error || PluginStore.get(PLUGIN_NAME, RepositorySync::ERROR)
-      status[:error] = I18n.t("vsl.repository_errors.#{code}") if code
+      error = link&.last_error || PluginStore.get(PLUGIN_NAME, RepositorySync::ERROR)
+      if error
+        details = error.is_a?(Hash) ? error : { "code" => error }
+        status[:error] = I18n.t("vsl.repository_errors.#{details.fetch("code")}", resource: details["resource"])
+      end
       render json: status
     end
 

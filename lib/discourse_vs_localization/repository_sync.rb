@@ -18,12 +18,12 @@ module ::DiscourseVsLocalization
     def run
       return unless self.class.enabled?
       RepositoryBinding.exclusive { synchronize }
+    rescue GithubRepository::MissingResource => e
+      record_error(e.code, resource: e.resource)
     rescue GithubFork::Error => e
       record_error(e.code)
     rescue Octokit::TooManyRequests, Octokit::TooManyLoginAttempts
       record_error("rate")
-    rescue Octokit::NotFound
-      record_error("installation")
     rescue Octokit::Unauthorized, Octokit::Forbidden
       record_error("access")
     rescue Octokit::Conflict, Octokit::UnprocessableEntity
@@ -178,9 +178,10 @@ module ::DiscourseVsLocalization
       PluginStore.remove(PLUGIN_NAME, PENDING_PUSH)
     end
 
-    def record_error(code)
-      PluginStore.set(PLUGIN_NAME, ERROR, code)
-      Rails.logger.warn("VS localization repository synchronization: #{code}")
+    def record_error(code, resource: nil)
+      error = resource ? { "code" => code, "resource" => resource } : code
+      PluginStore.set(PLUGIN_NAME, ERROR, error)
+      Rails.logger.warn(["VS localization repository synchronization", code, resource].compact.join(": "))
     end
 
     def clear_error

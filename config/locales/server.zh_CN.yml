@@ -19,7 +19,12 @@ zh_CN:
     repository_errors:
       setup: "请配置仓库 GitHub App 的 App ID 和 PEM 私钥。"
       permission: "请授予已安装的 GitHub App 仓库 Contents 读写权限。"
-      installation: "未找到仓库安装或所需的 Git 对象，请检查 GitHub App 安装和仓库访问权限。"
+      installation: "上一次同步收到 GitHub 404，旧版插件未记录失败的接口。下一次后台同步会更新状态。"
+      app_installation: "GitHub 未找到当前 App 在 vscn-studio/VintageStory-Chinese-Language-Package 上的安装（404）。请核对论坛的数字 App ID，以及组织安装设置中选中的仓库。"
+      installation_token: "已找到 App 安装，但 GitHub 签发安装令牌时返回 404（%{resource}）。请检查该安装是否仍有效并包含汉化仓库。"
+      main_ref: "已取得安装令牌，但读取 main 时 GitHub 返回 404（%{resource}）。请核对安装所授权的仓库和分支名称。"
+      git_read: "GitHub 在读取 %{resource} 时返回 404。请核对该 Git 对象在汉化仓库中是否仍可访问。"
+      git_write: "GitHub 在写入 %{resource} 时返回 404。请检查安装对汉化仓库的 Contents 写权限和目标引用。"
       access: "GitHub 拒绝同步，请检查 App 凭据、仓库授权和 main 分支规则。"
       rate: "GitHub 已限流，后台将在后续轮询中重试。"
       api: "GitHub 请求失败，后台将在后续轮询中重试。"

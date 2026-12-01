@@ -101,4 +101,37 @@ RSpec.describe DiscourseVsLocalization::GithubRepository do
     sync.run
     expect(PluginStore.get(DiscourseVsLocalization::PLUGIN_NAME, code)).to eq("rate")
   end
+
+  it "distinguishes a missing app installation, a failed token exchange and an inaccessible main ref" do
+    SiteSetting.vslocalization_enabled = SiteSetting.vslocalization_repository_sync_enabled = true
+    missing = json({ message: "Not Found" }, 404)
+    installation = "repos/vscn-studio/VintageStory-Chinese-Language-Package/installation"
+    token = "app/installations/8/access_tokens"
+    ref = "repos/vscn-studio/VintageStory-Chinese-Language-Package/git/ref/heads/main"
+    stub_request(:get, "#{root}/installation").to_return(missing, json({ id: 8, permissions: { contents: "write" } }))
+    stub_request(:post, "https://api.github.com/#{token}").to_return(missing, json({ token: "repository-installation" }, 201))
+    stub_request(:get, "https://api.github.com/#{ref}").with(headers: auth).to_return(missing)
+    { "app_installation" => installation, "installation_token" => token, "main_ref" => ref }.each do |code, resource|
+      DiscourseVsLocalization::RepositorySync.new.run
+      expect(PluginStore.get(DiscourseVsLocalization::PLUGIN_NAME, DiscourseVsLocalization::RepositorySync::ERROR))
+        .to eq("code" => code, "resource" => resource)
+    end
+  end
+
+  it "reports the failing Git object or write endpoint after authentication" do
+    missing = json({ message: "Not Found" }, 404)
+    stub_request(:get, "#{root}/git/commits/#{head}").with(headers: auth).to_return(json({ tree: { sha: tree } }))
+    stub_request(:get, "#{root}/git/trees/#{tree}").with(headers: auth, query: { recursive: "true" }).to_return(missing)
+    stub_request(:get, "#{root}/git/blobs/#{blob}").with(headers: auth).to_return(missing)
+    stub_request(:patch, "#{root}/git/refs/heads/main").with(headers: auth).to_return(missing)
+    expect { repo.files(head) }.to raise_error(described_class::MissingResource) { |e|
+      expect(e).to have_attributes(code: "git_read", resource: "git/trees/#{tree}")
+    }
+    expect { repo.text(blob) }.to raise_error(described_class::MissingResource) { |e|
+      expect(e).to have_attributes(code: "git_read", resource: "git/blobs/#{blob}")
+    }
+    expect { repo.advance!(commit) }.to raise_error(described_class::MissingResource) { |e|
+      expect(e).to have_attributes(code: "git_write", resource: "git/refs/heads/main")
+    }
+  end
 end
