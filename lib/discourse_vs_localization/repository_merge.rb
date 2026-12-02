@@ -64,6 +64,17 @@ module ::DiscourseVsLocalization
       LanguageFile.dump(values, text) if changed
     end
 
+    def contributors
+      entries = @project.entries.included.where(confirmed: true).where.not(key: @binding.conflicts.keys)
+      Revision.joins(:user).where(entry_id: entries.select(:id), action: %w[create edit ai confirm])
+        .where("users.id > 0")
+        .where("vsl_revisions.after->>'target' ~ '[^[:space:]]'")
+        .where("action = 'confirm' OR vsl_revisions.after->>'target' IS DISTINCT FROM vsl_revisions.before->>'target'")
+        .distinct.order("users.username").pluck("users.username", "users.username_lower").map do |name, login|
+          [name, "#{Discourse.base_url}/u/#{UrlHelper.encode_component(login)}"]
+        end
+    end
+
     def conflict_row(entry, field)
       pair = @binding.conflicts.dig(entry.key, field)
       return unless pair

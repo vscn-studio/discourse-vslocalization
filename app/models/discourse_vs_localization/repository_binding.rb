@@ -10,9 +10,13 @@ module ::DiscourseVsLocalization
       errors.add(:version, I18n.t("vsl.version_locked")) unless project&.version == version
     end
 
-    def language_path(locale)
+    def asset_path
       root = project.base_game? ? "projects/game/#{version}/assets" : "projects/assets/#{directory}/#{version}"
-      "#{root}/#{project.mod_id}/lang/#{locale}.json"
+      "#{root}/#{project.mod_id}"
+    end
+
+    def language_path(locale)
+      "#{asset_path}/lang/#{locale}.json"
     end
 
     def self.conflicted_entries(project)

@@ -245,14 +245,15 @@ export default class VslGithubPr extends Component {
                         {{on "input" (fn this.edit "version")}}
                       /></label>
                   </div>
-                  <label><span>{{i18n "vsl.pr.authors"}}</span><input
-                      class="form-kit__control-input"
+                  <label><span>{{i18n "vsl.pr.authors"}}</span><textarea
+                      class="form-kit__control-textarea"
                       maxlength="500"
                       name="authors"
+                      rows="3"
                       value={{this.authors}}
                       disabled={{this.busy}}
                       {{on "input" (fn this.edit "authors")}}
-                    /></label>
+                    ></textarea></label>
                 {{else if (eq this.step 3)}}
                   <div class="vsl-pr-fields">
                     <p class="vsl-pr-destination"><strong>{{i18n

@@ -137,7 +137,7 @@ en:
         directory: "Mod directory under projects/assets"
         version: "Target mod version"
         game_version: "Target game version"
-        authors: "Additional translator credits (optional, comma-separated)"
+        authors: "Additional translator credits (optional, one per line). Use [name](profile URL) or a plain name."
         commit_to: "Commit to fork"
         into: "PR target repository"
         summary: "Checked %{keys} confirmed keys. Files changed: %{files}."

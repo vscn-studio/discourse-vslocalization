@@ -63,7 +63,7 @@ zh_CN:
       permission: "请为该 Fork 授予 GitHub App 的 Contents 读写权限。"
       language: "目标仓库仅接收 zh-cn 项目。"
       path: "请填写模组目录名和目标版本，以字母或数字开头，可含点、下划线、加号和连字符。"
-      authors: "请在一行内填写译者署名，最多 500 个字符。"
+      authors: "请每行填写一位译者的署名，总长最多 500 个字符。"
       empty: "请先确认至少一个已纳入项目的译文。"
       domain: "已确认键包含无效的资源域或空键名，请核对后重试。"
       reserved_domain: "该模组版本的 game/lang/zh-cn.json 与游戏本体冲突。请将其中的译文合并到模组自己的词典，并保留 game: 键名前缀。"

@@ -17,8 +17,8 @@ module ::DiscourseVsLocalization
       raise GithubFork::Error, "language" unless project.target_language == "zh-cn"
       raise GithubFork::Error, "path" unless [@directory, version, project.mod_id].all? { |s| s.is_a?(String) && SEGMENT.match?(s) }
       raise GithubFork::Error, "version" unless version == project.version
-      raise GithubFork::Error, "authors" unless authors.is_a?(String) && authors.size <= 500 && !authors.match?(/[[:cntrl:]]/)
-      @authors = names(authors)
+      raise GithubFork::Error, "authors" unless authors.is_a?(String) && authors.size <= 500 && !authors.match?(/[[:cntrl:]&&[^\r\n]]/)
+      @authors = TranslationCredits.parse(authors, separator: /[、,，]/).values
     end
 
     def preview
@@ -136,7 +136,11 @@ module ::DiscourseVsLocalization
       updates.sort.each do |domain, edits|
         text, values = existing.fetch(domain) { [nil, {}] }
         write_language("#{root}/#{domain}/lang/zh-cn.json", text, values, edits)
-        merge_authors("#{root}/#{domain}/README.txt") if @authors.any?
+        if @authors.any?
+          path = "#{root}/#{domain}/README.txt"
+          credits = TranslationCredits.merge(read_file(path), @authors)
+          @files[path] = credits if credits
+        end
       end
     rescue JSON::ParserError
       raise GithubFork::Error, "file"
@@ -148,24 +152,6 @@ module ::DiscourseVsLocalization
       content = LanguageFile.dump(values.merge(edits), original)
       raise GithubFork::Error, "file" if content.bytesize > MAX_BLOB_BYTES
       @files[path] = { changed: changed, content: content }
-    end
-
-    def names(value)
-      value.split(/[、,，]/).map(&:strip).reject(&:empty?).uniq
-    end
-
-    def merge_authors(path)
-      original = read_file(path)
-      lines = original.to_s.delete_prefix("\uFEFF").lines
-      index = lines.index(&:present?) || 0
-      credited = names(lines[index].to_s)
-      additions = @authors - credited
-      return if additions.empty?
-      ending = original&.include?("\r\n") ? "\r\n" : "\n"
-      lines[index] = (credited + additions).join("、") + ending
-      content = lines.join
-      content = "\uFEFF#{content}" if original&.start_with?("\uFEFF")
-      @files[path] = { changed: additions.size, content: content }
     end
   end
 end

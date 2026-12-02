@@ -97,7 +97,9 @@ module ::DiscourseVsLocalization
     end
 
     def add_file(files, path, item)
-      return unless path.start_with?("projects/assets/", "projects/game/") && path.match?(%r{/lang/[^/]+\.json\z})
+      return unless path.start_with?("projects/assets/", "projects/game/")
+      return unless path.match?(%r{/lang/[^/]+\.json\z}) ||
+        path.match?(%r{\Aprojects/(?:assets/[^/]+/[^/]+/[^/]+|game/[^/]+/assets/game)/README\.txt\z})
       raise GithubFork::Error, "file" unless item.type == "blob" && %w[100644 100755].include?(item.mode)
       files[path] = item.sha
     end
@@ -108,12 +110,11 @@ module ::DiscourseVsLocalization
       raise GithubFork::Error, "file" if listing.truncated
       listing.tree.each do |item|
         path = "#{prefix}#{item.path}"
+        add_file(files, path, item)
         if item.type == "tree"
           relevant = path == "projects" || path == "projects/assets" || path == "projects/game" ||
             path.start_with?("projects/assets/", "projects/game/")
           walk(item.sha, "#{path}/", files) if relevant && path.count("/") < 6
-        else
-          add_file(files, path, item)
         end
       end
     end

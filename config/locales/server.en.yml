@@ -63,7 +63,7 @@ en:
       permission: "Grant the GitHub App read and write access to Contents on the fork."
       language: "The upstream package accepts zh-cn projects only."
       path: "Enter a mod directory and version starting with a letter or digit. Dots, underscores, plus signs and hyphens are allowed."
-      authors: "Enter credits on one line, up to 500 characters."
+      authors: "Enter one translator per line, up to 500 characters in total."
       empty: "Confirm at least one included translation first."
       domain: "A confirmed key has an invalid asset domain or an empty key name."
       reserved_domain: "This mod version's game/lang/zh-cn.json conflicts with the base game. Merge its translations into the mod's own dictionary with game: prefixes first."

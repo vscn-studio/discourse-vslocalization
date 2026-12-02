@@ -15,7 +15,8 @@ RSpec.describe "Localization pull request publishing" do
   let(:url) { "/l10n/#{project.id}/github-pr" }
   let(:upstream) { "vscn-studio/VintageStory-Chinese-Language-Package" }
   let(:fork) { "Player/renamed-fork" }
-  let(:params_for_pr) { { owner: "Player", repository: "renamed-fork", directory: "demo-mod", version: "1.2", authors: "Old、New" } }
+  let(:new_credit) { "[New](https://vintagestory.top/u/new)" }
+  let(:params_for_pr) { { owner: "Player", repository: "renamed-fork", directory: "demo-mod", version: "1.2", authors: "Old\n#{new_credit}" } }
   let(:base) { "a" * 40 }
   let(:tree) { "b" * 40 }
   let(:commit) { "c" * 40 }
@@ -175,7 +176,7 @@ RSpec.describe "Localization pull request publishing" do
         "demo:qualified" => "显式前缀"
       )
       expect(JSON.parse(contents.fetch(addon))).to eq("handle" => "柄")
-      expect(contents.fetch("#{root}/demo/README.txt")).to eq("Old、Another、New\nExisting credit note\n")
+      expect(contents.fetch("#{root}/demo/README.txt")).to eq("Old\nAnother\nExisting credit note\n#{new_credit}\n")
       json_response({ sha: "merged-tree" }, 201)
     end
     stub_request(:post, api("repos/#{fork}/git/commits")).with(body: hash_including(tree: "merged-tree", parents: [base])).to_return(json_response({ sha: commit }, 201))
@@ -257,7 +258,7 @@ RSpec.describe "Localization pull request publishing" do
     stub_request(:post, api("repos/#{fork}/git/trees")).to_return do |req|
       paths = JSON.parse(req.body).fetch("tree").to_h { |row| [row.fetch("path"), writes.fetch(row.fetch("sha"))] }
       expect(paths.keys).to contain_exactly(language, "#{root}/README.txt")
-      expect(paths.fetch("#{root}/README.txt")).to eq("Old、New\n")
+      expect(paths.fetch("#{root}/README.txt")).to eq("Old\n#{new_credit}\n")
       expect(JSON.parse(paths.fetch(language))).to eq(
         "Contents:" => "内容：", "keep" => "保留", "stone" => "石头", "game:qualified" => "新",
         literal => "食用后：{0}\n"

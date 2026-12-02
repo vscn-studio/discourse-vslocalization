@@ -14,6 +14,7 @@ RSpec.describe DiscourseVsLocalization::GithubRepository do
   let(:blob) { "3" * 40 }
   let(:commit) { "4" * 40 }
   let(:path) { "projects/assets/demo/1/demo/lang/zh-cn.json" }
+  let(:readme) { "projects/assets/demo/1/demo/README.txt" }
   let(:entry) { { path: path, mode: "100644", type: "blob", sha: blob } }
 
   before do
@@ -41,13 +42,13 @@ RSpec.describe DiscourseVsLocalization::GithubRepository do
     stub_request(:get, "#{root}/git/ref/heads/main").with(headers: auth).to_return(json({ object: { sha: head } }))
     stub_request(:get, "#{root}/git/commits/#{head}").with(headers: auth).to_return(json({ tree: { sha: tree } }))
     stub_request(:get, "#{root}/git/trees/#{tree}").with(headers: auth, query: { recursive: "true" }).to_return(
-      json({ truncated: false, tree: [entry, entry.merge(path: "README.md")] })
+      json({ truncated: false, tree: [entry, entry.merge(path: readme, sha: "credit"), entry.merge(path: "README.md")] })
     )
     stub_request(:get, "#{root}/git/blobs/#{blob}").with(headers: auth).to_return(
       json({ encoding: "base64", size: content.bytesize, content: encoded })
     )
     expect(repo.head).to eq(head)
-    expect(repo.files(head)).to eq(path => blob)
+    expect(repo.files(head)).to eq(path => blob, readme => "credit")
     expect(repo.text(blob)).to eq(content)
     stub_request(:post, "#{root}/git/blobs").with(headers: auth, body: { encoding: "base64", content: encoded })
       .to_return(json({ sha: blob }, 201))
@@ -77,14 +78,14 @@ RSpec.describe DiscourseVsLocalization::GithubRepository do
     current = tree
     parts[0...-1].each do |part|
       child = "#{current}x"
-      stub_request(:get, "#{root}/git/trees/#{current}").to_return(
-        json({ truncated: false, tree: [{ path: part, type: "tree", sha: child }] })
-      )
+      items = [{ path: part, type: "tree", sha: child }]
+      items << entry.merge(path: "README.txt", sha: "credit") if part == "lang"
+      stub_request(:get, "#{root}/git/trees/#{current}").to_return(json({ truncated: false, tree: items }))
       current = child
     end
     last = stub_request(:get, "#{root}/git/trees/#{current}")
     last.to_return(json({ truncated: false, tree: [entry.merge(path: parts.last)] }))
-    expect(repo.files(head)).to eq(path => blob)
+    expect(repo.files(head)).to eq(path => blob, readme => "credit")
     last.to_return(json({ truncated: true, tree: [] }))
     expect { repo.files(head) }.to raise_error(DiscourseVsLocalization::GithubFork::Error) { |e| expect(e.code).to eq("file") }
   end

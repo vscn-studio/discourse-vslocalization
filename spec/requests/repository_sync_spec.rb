@@ -17,6 +17,8 @@ RSpec.describe "Scheduled repository synchronization" do
   let(:root) { "projects/assets/demo-mod/1.2/demo/lang" }
   let(:source) { "#{root}/en.json" }
   let(:target) { "#{root}/zh-cn.json" }
+  let(:readme) { "projects/assets/demo-mod/1.2/demo/README.txt" }
+  let(:credit) { "[#{player.username}](#{Discourse.base_url}/u/#{player.encoded_username(lower: true)})" }
   let(:game) { "projects/game/1.23.0-pre.2/assets/game/lang/zh-cn.json" }
   let(:project) { projects.find_by!(mod_id: "demo", version: "1.2") }
   let(:link) { links.find_by!(project: project) }
@@ -86,12 +88,61 @@ RSpec.describe "Scheduled repository synchronization" do
     state[:head] = "main-2"
     travel_to Time.utc(2026, 12, 4, 8, 2)
     sync.run
-    expect(commits.sole.keys).to contain_exactly(target, game)
+    game_readme = "projects/game/1.23.0-pre.2/assets/game/README.txt"
+    expect(commits.sole.keys).to contain_exactly(target, readme, game, game_readme)
+    expect(blobs.fetch(files.fetch(readme))).to eq("#{credit}\n")
+    expect(blobs.fetch(files.fetch(game_readme))).to eq("#{credit}\n")
     expect(JSON.parse(blobs.fetch(files[target]))).to eq("lamp" => "灯", "game:fire" => "火", "box" => "盒")
     expect(JSON.parse(blobs.fetch(files[game]))).to eq("Contents:" => "内容：")
     expect(link.reload.version).to eq("1.2")
     expect { 2.times { sync.run } }.not_to change(DiscourseVsLocalization::Revision, :count)
     expect(commits.size).to eq(1)
+  end
+
+  it "backfills only credits for a published version and retains the target blob on retries" do
+    file(source, { box: "Box", draft: "Draft" })
+    sync.run
+    edit("box", "盒", confirm: false)
+    reviewer = Fabricate(:user)
+    entry = project.entries.find_by!(key: "demo:box")
+    DiscourseVsLocalization::Editor.new(project, reviewer).change!(
+      entry.id, version: entry.version, source: entry.source, target: entry.target, confirm: true
+    )
+    draft = project.entries.find_by!(key: "demo:draft")
+    DiscourseVsLocalization::Editor.new(project, Fabricate(:user)).change!(
+      draft.id, version: draft.version, source: draft.source, target: "草稿"
+    )
+    file(target, { box: "盒" })
+    state[:head] = "published-without-credits"
+    language_sha = files.fetch(target)
+    expect(sync.run(project_id: project.id)).to include(status: "pushed")
+    expect(commits.sole.keys).to eq([readme])
+    reviewer_credit = "[#{reviewer.username}](#{Discourse.base_url}/u/#{reviewer.encoded_username(lower: true)})"
+    expect(blobs.fetch(files.fetch(readme)).lines(chomp: true)).to contain_exactly(credit, reviewer_credit)
+    expect(link.reload.target_blob).to eq(language_sha)
+    expect(sync.run(project_id: project.id)).to eq(status: "unchanged")
+
+    nickname = "[Original nickname](#{Discourse.base_url}/u/#{reviewer.encoded_username(lower: true)})"
+    blobs["legacy"] = "\uFEFFGuest、#{player.username}\r\n#{nickname}\r\n"
+    files[readme] = "legacy"
+    state[:head] = "external-credits"
+    travel_to Time.utc(2026, 12, 4, 8)
+    sync.run
+    expect(commits.last.keys).to eq([readme])
+    expect(blobs.fetch(files.fetch(readme))).to eq("\uFEFFGuest\r\n#{credit}\r\n#{nickname}\r\n")
+    expect(link.reload.target_blob).to eq(language_sha)
+    travel 1.day
+    expect { sync.run }.not_to change { commits.size }
+  end
+
+  it "leaves credits blank for a past bot push when the only remaining revisions came from the repository" do
+    file(target, { box: "盒" })
+    sync.run
+    link.update!(last_push_commit: "previous-bot-commit")
+    expect(sync.run(project_id: project.id)).to include(status: "pushed")
+    expect(commits.sole.keys).to eq([readme])
+    expect(blobs.fetch(files.fetch(readme))).to eq("")
+    expect(sync.run(project_id: project.id)).to eq(status: "unchanged")
   end
 
   it "tracks merged edits, preserves drafts and lets editors resolve conflicts against a versioned snapshot" do
@@ -280,7 +331,7 @@ RSpec.describe "Scheduled repository synchronization" do
     edit("box", "已确认")
     travel_to Time.utc(2026, 12, 4, 8)
     allow(repo).to receive(:prepare_commit) do |_parent, changes, _date|
-      changes.first[:blob] = "superseded-blob"
+      changes.each { |change| change[:blob] = "superseded-blob" }
       travel 1.second
       edit("box", "改为草稿", confirm: false)
       "superseded-commit"
@@ -362,13 +413,13 @@ RSpec.describe "Scheduled repository synchronization" do
     sign_in(Fabricate(:admin))
     post "#{url}/push.json", params: { version: "2.0" }
     expect(response.parsed_body).to include("status" => "pushed", "commit" => "bot-1")
-    expect(commits.sole.keys).to eq([target])
+    expect(commits.sole.keys).to contain_exactly(target, readme)
     expect(JSON.parse(blobs.fetch(files.fetch(target)))).to eq("box" => "旧版")
     post "#{url}/push.json"
     expect(response.parsed_body).to include("status" => "unchanged")
     travel_to Time.utc(2026, 12, 4, 8)
     sync.run
-    expect(commits.last.keys).to eq([other_target])
+    expect(commits.last.keys).to contain_exactly(other_target, readme.sub("1.2", "2.0"))
     expect(JSON.parse(blobs.fetch(files.fetch(other_target)))).to eq("box" => "新版")
   end
 

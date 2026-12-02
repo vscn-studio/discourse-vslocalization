@@ -102,12 +102,25 @@ module ::DiscourseVsLocalization
       binding.reload
       stamp = binding.project.updated_at
       content = merge.outbound(@repo.text(binding.target_blob))
-      unless content
+      edits = []
+      edits << { path: path, content: content } if content
+      if content || binding.target_blob
+        authors = merge.contributors
+        readme = "#{binding.asset_path}/README.txt"
+        if authors.any?
+          credits = TranslationCredits.merge(@repo.text(files[readme]), authors)
+          edits << { path: readme, content: credits[:content] } if credits
+        elsif !files.key?(readme) && (content || binding.last_push_commit)
+          # A deleted forum account can leave a published translation without a known author.
+          edits << { path: readme, content: "" }
+        end
+      end
+      if edits.empty?
         binding.update!(last_error: nil) if binding.last_error
         return
       end
-      raise GithubFork::Error, "file" if content.bytesize > GithubExport::MAX_BLOB_BYTES
-      { binding: binding, updated_at: stamp, binding_stamp: binding.updated_at, path: path, content: content }
+      raise GithubFork::Error, "file" if edits.any? { |edit| edit[:content].bytesize > GithubExport::MAX_BLOB_BYTES }
+      { binding: binding, updated_at: stamp, binding_stamp: binding.updated_at, files: edits }
     rescue ActiveRecord::RecordNotFound
       raise if RepositoryBinding.exists?(binding.id)
       nil
@@ -169,11 +182,16 @@ module ::DiscourseVsLocalization
     end
 
     def publish!(parent, changes, day, scheduled: true)
-      commit = @repo.prepare_commit(parent, changes, day)
+      files = changes.flat_map { |change| change.fetch(:files) }
+      commit = @repo.prepare_commit(parent, files, day)
+      blobs = files.to_h { |file| [file.fetch(:path), file.fetch(:blob)] }
       # GitHub can accept the ref update even when the response never reaches this worker.
       push = {
         "parent" => parent, "commit" => commit, "day" => day, "scheduled" => scheduled,
-        "blobs" => changes.to_h { |change| [change.fetch(:binding).id.to_s, change.fetch(:blob)] }
+        "blobs" => changes.to_h do |change|
+          binding = change.fetch(:binding)
+          [binding.id.to_s, blobs.fetch(binding.language_path("zh-cn"), binding.target_blob)]
+        end
       }
       PluginStore.set(PLUGIN_NAME, PENDING_PUSH, push)
       RepositoryBinding.transaction do

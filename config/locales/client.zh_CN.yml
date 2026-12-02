@@ -134,7 +134,7 @@ zh_CN:
         directory: "模组目录名（projects/assets 下）"
         version: "目标模组版本"
         game_version: "目标游戏版本"
-        authors: "追加译者署名（选填，多人用「、」分隔）"
+        authors: "追加译者署名（选填，每行一人）。可填 [名称](主页链接) 或姓名。"
         commit_to: "提交到个人 Fork"
         into: "PR 目标仓库"
         summary: "已核对 %{keys} 个已确认键，涉及 %{files} 个变更文件。"

@@ -122,6 +122,8 @@ With repository sync enabled, contributors edit and confirm translations using t
 
 **What gets synchronized**
 
+The bot maintains `README.txt` beside each version’s `lang` directory. It credits forum users who translated or reviewed included, confirmed entries without conflicts. Each contributor has one line, such as `[HansJack](https://vintagestory.top/u/hansjack)` or a plain name. Both scheduled and manual pushes can publish credits on their own.
+
 - Sidekiq checks `main` every 15 minutes. Changes from an external PR arrive after it merges. The workspace imports source text and treats translations from the repository as confirmed. When a version has only a Chinese dictionary, contributors can import the corresponding source file in the workspace.
 - Each repository version containing the source dictionary or `zh-cn.json` gets its own project and binding. Game dictionaries use `projects/game/<game-version>/assets/game/lang/zh-cn.json`. Deleting or unbinding affects the selected workspace and preserves the remote files. When a mod has a legacy workspace awaiting version confirmation, discovery of its other versions resumes after confirmation.
 - Site admins can select **Push this version now** to merge the latest repository changes and publish confirmed, included, conflict-free translations for the selected binding directly to `main`. Other versions keep their normal publishing schedule.
