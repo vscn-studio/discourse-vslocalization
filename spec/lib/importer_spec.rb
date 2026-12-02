@@ -25,12 +25,17 @@ RSpec.describe DiscourseVsLocalization::Importer do
     )
     Tempfile.create(%w[vsl-spec .zip]) do |file|
       Zip::OutputStream.open(file.path) do |zip|
+        zip.put_next_entry("assets/demo/lang/en.json")
+        zip.write(<<~'JSON')
+          {
+            // Inventory labels
+            "demo:existing": "Upstream",
+            "game:box": "Box",
+            "lamp": "Earlier",
+            "lamp": "Lamp",
+          }
+        JSON
         {
-          "assets/demo/lang/en.json" => {
-            "demo:existing" => "Upstream",
-            "lamp" => "Lamp",
-            "game:box" => "Box"
-          },
           "assets/demo/lang/zh-CN.json" => {
             "existing" => "上游译文",
             "demo:lamp" => "灯",
@@ -68,6 +73,7 @@ RSpec.describe DiscourseVsLocalization::Importer do
     expect(manual.revisions.count).to eq(2)
     expect(manual.explicit_key_prefix).to be(true)
     lamp = project.entries.find_by!(key: "demo:lamp")
+    expect(lamp.source).to eq("Lamp")
     expect(lamp.explicit_key_prefix).to be(true)
     expect(lamp.revisions.sole.after["target"]).to eq("灯")
     weather = project.entries.find_by!(key: "game:weather")
